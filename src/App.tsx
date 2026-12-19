@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { GameStateProvider, useGameState } from './context/GameStateContext';
 import { GameHeader } from './components/layout/GameHeader';
 import { SceneNavigationDrawer } from './components/layout/SceneNavigationDrawer';
+import { bgmEngine, getBgmMoodForScene } from './audio/bgmEngine';
 
 // 15 Scenes
 import { SplashScreen } from './components/scenes/SplashScreen';
@@ -28,6 +29,17 @@ import { LearningReflectionScreen } from './components/scenes/LearningReflection
 const AppContent: React.FC = () => {
   const { state } = useGameState();
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+
+  // Bind one-shot browser autoplay unlock for Web Audio BGM
+  useEffect(() => {
+    bgmEngine.bindAutoUnlock();
+  }, []);
+
+  // Sync BGM mood with active scene & musicEnabled toggle
+  useEffect(() => {
+    bgmEngine.setMood(getBgmMoodForScene(state.currentScene));
+    bgmEngine.setEnabled(state.musicEnabled);
+  }, [state.currentScene, state.musicEnabled]);
 
   const renderScene = () => {
     switch (state.currentScene) {

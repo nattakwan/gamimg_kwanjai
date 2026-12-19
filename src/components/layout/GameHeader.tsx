@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Volume2,
   VolumeX,
+  Music,
   Compass,
   Zap,
 } from 'lucide-react';
@@ -20,7 +21,7 @@ interface GameHeaderProps {
 }
 
 export const GameHeader: React.FC<GameHeaderProps> = ({ onOpenSceneDrawer }) => {
-  const { state, goToScene, goBack, toggleSound } = useGameState();
+  const { state, goToScene, goBack, toggleSound, toggleMusic } = useGameState();
   const currentMeta = SCENES_METADATA[state.currentScene] || SCENES_METADATA.splash;
 
   if (state.currentScene === 'splash') {
@@ -95,8 +96,26 @@ export const GameHeader: React.FC<GameHeaderProps> = ({ onOpenSceneDrawer }) => 
           </button>
         </div>
 
-        {/* Right side controls: Sound, Scene Navigator Drawer, Cadet chip */}
+        {/* Right side controls: BGM, Sound, Scene Navigator Drawer, Cadet chip */}
         <div className="flex items-center gap-2">
+          {/* Music BGM toggle */}
+          <button
+            onClick={toggleMusic}
+            className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+              state.musicEnabled
+                ? isLightScene
+                  ? 'bg-sky-50 text-sky-700 border-sky-300'
+                  : 'bg-slate-800 text-sky-400 border-slate-700'
+                : isLightScene
+                ? 'bg-slate-100 text-slate-400 border-slate-200'
+                : 'bg-slate-900 text-slate-500 border-slate-800'
+            }`}
+            title={state.musicEnabled ? 'ปิดเพลง BGM' : 'เปิดเพลง BGM'}
+          >
+            <Music className={`w-4 h-4 ${state.musicEnabled ? '' : 'opacity-45'}`} />
+            <span className="hidden md:inline">{state.musicEnabled ? 'BGM' : 'ปิดเพลง'}</span>
+          </button>
+
           {/* Sound toggle */}
           <button
             onClick={toggleSound}

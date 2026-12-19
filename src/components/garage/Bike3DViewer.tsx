@@ -15,6 +15,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RotateCw, Box, CheckCircle2 } from 'lucide-react';
+import { createStudioEnvironment } from '../../racing3d/graphicsEnhancements';
 
 interface Bike3DViewerProps {
   frameColor: string;
@@ -71,17 +72,21 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    // 3.5 Procedural Studio IBL Environment for realistic metallic/clearcoat bike reflections
+    const envHandle = createStudioEnvironment(renderer, scene, 0.85);
+
     // 4. Bright Studio Showroom Lighting (Clean Daylight & High Key)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.4);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
     scene.add(ambientLight);
 
     // Main Sunlight Key
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.3);
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.2);
     keyLight.position.set(4, 6, 4);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
-    keyLight.shadow.bias = -0.0008;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
     // Cool Sky Fill Light
@@ -464,6 +469,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
       domEl.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
+      envHandle.dispose();
       renderer.dispose();
       scene.clear();
     };

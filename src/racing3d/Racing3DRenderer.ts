@@ -17,6 +17,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CharacterState } from '../types/game';
 import { getStageBatteryItems, BatteryPickupConfig } from './batteryPickupsConfig';
+import {
+  createStudioEnvironment,
+  createProceduralRoadMaps,
+  SpeedLinesEffect,
+  DisposableHandle,
+  RoadSurfaceMaps,
+  GOLDEN_HOUR_HORIZON_HEX,
+  createGoldenHourSkyDome,
+  createRadialGlowTexture,
+  createFakeGlowSprite,
+  WheelTrailFX,
+  SkyDomeHandle,
+} from './graphicsEnhancements';
 
 export interface BatteryPickupVisual {
   id: string;
@@ -26,6 +39,7 @@ export interface BatteryPickupVisual {
   ring: THREE.Mesh;
   aura: THREE.Mesh;
   groundGlow: THREE.Mesh;
+  glowSprite: THREE.Sprite;
   basePos: THREE.Vector3;
   surfaceUp: THREE.Vector3;
   phase: number;
@@ -175,6 +189,7 @@ interface CyclistParts {
   rearWheel: THREE.Group;
   frame: THREE.Group;
   motorGlow: THREE.PointLight;
+  motorBoostGlow: THREE.Sprite;
   batteryLed: THREE.Mesh;
   nameSprite: THREE.Sprite;
   brakeParticles: THREE.Points;
@@ -234,6 +249,7 @@ function createCyclist(
   jerseyColor: string,
   bikeColor: string,
   isPlayer: boolean,
+  glowTex: THREE.Texture,
   char?: CharacterState
 ): CyclistParts {
   const group = new THREE.Group();
@@ -249,26 +265,54 @@ function createCyclist(
   const hasGlasses = char ? (char.hasGlasses || isProfessor || char.faceStyle === 5) : false;
   const hasMustache = char ? (!isGirl && (char.hasMustache || isProfessor || char.faceStyle === 5)) : false;
 
-  // Materials
-  const skinMat = new THREE.MeshPhongMaterial({
+  // PBR Materials (Upgraded from MeshPhongMaterial for crisp IBL & sunlight contrast)
+  const skinMat = new THREE.MeshStandardMaterial({
     color: char?.skinTone ? hexColor(char.skinTone) : hexColor(isGirl ? '#ffedd5' : '#fed7aa'),
+    roughness: 0.62,
+    metalness: 0.02,
   });
 
   let hairHex = char?.hairColor;
   if (!hairHex) {
     hairHex = isProfessor ? '#f1f5f9' : isGirl ? '#b45309' : '#78350f';
   }
-  const hairMat = new THREE.MeshPhongMaterial({ color: hexColor(hairHex) });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: hexColor(hairHex),
+    roughness: 0.52,
+    metalness: 0.05,
+  });
 
   let outfitHex = char?.outfitColor || jerseyColor;
   if (isTechGirl && outfitHex === '#f8fafc') outfitHex = '#0284c7';
   if (isProfessor && outfitHex === '#f8fafc') outfitHex = '#ca8a04';
-  const jerseyMat = new THREE.MeshPhongMaterial({ color: hexColor(outfitHex), shininess: 40 });
+  const jerseyMat = new THREE.MeshStandardMaterial({
+    color: hexColor(outfitHex),
+    roughness: 0.58,
+    metalness: 0.06,
+  });
 
-  const bikeMat = new THREE.MeshPhongMaterial({ color: hexColor(bikeColor), shininess: 80 });
-  const darkMat = new THREE.MeshPhongMaterial({ color: isTechGirl ? 0x0f172a : 0x1a1a2e });
-  const chromeMat = new THREE.MeshPhongMaterial({ color: 0xcccccc, shininess: 100 });
-  const goldMat = new THREE.MeshPhongMaterial({ color: 0xf59e0b, shininess: 90 });
+  const bikeMat = new THREE.MeshPhysicalMaterial({
+    color: hexColor(bikeColor),
+    metalness: 0.35,
+    roughness: 0.24,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.12,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: isTechGirl ? 0x0f172a : 0x1a1a2e,
+    roughness: 0.78,
+    metalness: 0.1,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xdbe2ea,
+    metalness: 0.92,
+    roughness: 0.16,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    metalness: 0.88,
+    roughness: 0.22,
+  });
 
   // ── 1. Bicycle Frame & Components ──
   const frameGroup = new THREE.Group();
@@ -303,7 +347,16 @@ function createCyclist(
 
   // High-Tech Battery Pack on Down Tube
   const battGeo = new THREE.BoxGeometry(0.09, 0.07, 0.24);
-  const battMesh = new THREE.Mesh(battGeo, new THREE.MeshPhongMaterial({ color: 0x0284c7, shininess: 80 }));
+  const battMesh = new THREE.Mesh(
+    battGeo,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x0284c7,
+      metalness: 0.28,
+      roughness: 0.26,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
+    })
+  );
   const battPos = new THREE.Vector3().addVectors(headTop, bbCenter).multiplyScalar(0.5);
   battMesh.position.copy(battPos);
   battMesh.quaternion.setFromUnitVectors(
@@ -966,10 +1019,24 @@ function createCyclist(
   // Initial pose initialization
   updateKinematics(0, 0, 0.016);
 
-  // ── 8. Motor Glow, Particles & Name Badge ──
+  // ── 8. Motor Glow, Bike Lights (Fake Glow Sprites), Particles & Name Badge ──
   const motorGlow = new THREE.PointLight(0x38bdf8, 0, 3);
   motorGlow.position.copy(rearAxle).add(new THREE.Vector3(0, 0.1, 0));
   rollPivot.add(motorGlow);
+
+  // Additive Fake Glow Sprites (0 extra render passes)
+  const headlightGlow = createFakeGlowSprite(glowTex, 0xfff3c4, 0.52, 0.58);
+  headlightGlow.position.set(0, -0.02, 0.16);
+  steerPivot.add(headlightGlow);
+
+  const taillightGlow = createFakeGlowSprite(glowTex, 0xff3b30, 0.42, 0.72);
+  taillightGlow.position.copy(seatTop).add(new THREE.Vector3(0, -0.02, -0.17));
+  frameGroup.add(taillightGlow);
+
+  const motorBoostGlow = createFakeGlowSprite(glowTex, 0x38bdf8, 0.92, 0);
+  motorBoostGlow.position.copy(rearAxle).add(new THREE.Vector3(0, 0.05, 0));
+  motorBoostGlow.visible = false;
+  rollPivot.add(motorBoostGlow);
 
   // Name badge sprite (stays directly on root group so it stays upright above rider)
   const canvas = document.createElement('canvas');
@@ -1043,6 +1110,7 @@ function createCyclist(
     rearWheel,
     frame: frameGroup,
     motorGlow,
+    motorBoostGlow,
     batteryLed,
     nameSprite,
     brakeParticles,
@@ -1118,12 +1186,27 @@ export class Racing3DRenderer {
     redMat: THREE.MeshBasicMaterial;
     amberMat: THREE.MeshBasicMaterial;
     greenMat: THREE.MeshBasicMaterial;
+    redGlow: THREE.Sprite;
+    amberGlow: THREE.Sprite;
+    greenGlow: THREE.Sprite;
   } | null = null;
 
   // Collision impact visual effects
   private cameraShake: number = 0;
   private collisionShockwave: THREE.Mesh | null = null;
   private shockwaveLife: number = 0;
+
+  // PBR IBL, Dynamic Sun Shadow & 60 FPS Golden-Hour Speed FX (Codex + DeepSeek V4 Pro)
+  private sunLight: THREE.DirectionalLight | null = null;
+  private readonly sunOffset = new THREE.Vector3(54, 46, -58);
+  private envHandle: DisposableHandle | null = null;
+  private roadMaps: RoadSurfaceMaps | null = null;
+  private speedLines: SpeedLinesEffect | null = null;
+  private glowTex: THREE.CanvasTexture;
+  private skyDome: SkyDomeHandle | null = null;
+  private wheelTrail: WheelTrailFX | null = null;
+  private readonly trailEmitScratch = new THREE.Vector3();
+  private smoothBoostRatio: number = 0;
 
   // Sky, stadium blimp & drifting clouds
   private clouds: THREE.Group[] = [];
@@ -1148,10 +1231,17 @@ export class Racing3DRenderer {
     // Try loading custom Blender GLB model for player bike
     this.loadCustomBikeModel();
 
-    // ── 1. Scene & Atmosphere ──
+    // ── 1. Scene & Golden-Hour Atmosphere ──
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x38bdf8); // Radiant sunny sky blue (matching reference stadium image)
-    this.scene.fog = new THREE.Fog(0x38bdf8, 280, 1600); // Soft atmospheric horizon haze matching sky color
+    this.scene.background = new THREE.Color(GOLDEN_HOUR_HORIZON_HEX);
+    this.scene.fog = new THREE.Fog(GOLDEN_HOUR_HORIZON_HEX, 240, 1500); // Seamless horizon haze matching Sky Dome
+
+    // Shared instance-owned radial glow texture (disposed once in dispose())
+    this.glowTex = createRadialGlowTexture();
+    this.skyDome = createGoldenHourSkyDome(this.sunOffset);
+    this.scene.add(this.skyDome.object);
+    this.wheelTrail = new WheelTrailFX(this.glowTex);
+    this.scene.add(this.wheelTrail.group);
 
     // ── 2. Camera ──
     const w = container.clientWidth || 800;
@@ -1160,6 +1250,7 @@ export class Racing3DRenderer {
     this.currentHeight = h;
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, w / h, 0.1, 2500);
     this.camera.position.set(0, 5, 12);
+    this.scene.add(this.camera);
 
     // ── 3. WebGL Renderer ──
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -1168,8 +1259,12 @@ export class Racing3DRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
+
+    // ── 3.5 Procedural Studio IBL Environment & Speed Lines ──
+    this.envHandle = createStudioEnvironment(this.renderer, this.scene, 0.72);
+    this.speedLines = new SpeedLinesEffect(this.camera, 84);
 
     // ── 4. Lights ──
     this.setupLighting();
@@ -1207,26 +1302,29 @@ export class Racing3DRenderer {
   // ─── Lighting Setup ────────────────────────────────────────────────────────
 
   private setupLighting() {
-    const ambient = new THREE.AmbientLight(0xdbeafe, 0.75);
+    const ambient = new THREE.AmbientLight(0xffe9cc, 0.42);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight(0x87ceeb, 0x1e3a1f, 0.55);
+    const hemi = new THREE.HemisphereLight(0xfde2b8, 0x263d28, 0.62);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfffaea, 1.45);
-    sun.position.set(120, 250, 150);
+    const sun = new THREE.DirectionalLight(0xffe1ad, 1.78);
+    sun.position.copy(this.sunOffset);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
-    sun.shadow.camera.near = 50;
-    sun.shadow.camera.far = 600;
-    const shadowD = 180;
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 220;
+    const shadowD = 36;
     sun.shadow.camera.left = -shadowD;
     sun.shadow.camera.right = shadowD;
     sun.shadow.camera.top = shadowD;
     sun.shadow.camera.bottom = -shadowD;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.025;
     this.scene.add(sun);
+    this.scene.add(sun.target);
+    this.sunLight = sun;
   }
 
   // ─── Track Builder (Elevated 3D Highway) ───────────────────────────────────
@@ -1430,10 +1528,19 @@ export class Racing3DRenderer {
     roadGeo.setIndex(indices);
     roadGeo.computeVertexNormals();
 
-    const roadMat = new THREE.MeshPhongMaterial({
+    this.roadMaps?.dispose();
+    this.roadMaps = createProceduralRoadMaps(
+      isOffroad ? 'dirt' : 'asphalt',
+      this.renderer.capabilities.getMaxAnisotropy()
+    );
+
+    const roadMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      shininess: 25,
-      specular: 0x333333,
+      bumpMap: this.roadMaps.bumpMap,
+      bumpScale: isOffroad ? 0.06 : 0.025,
+      roughnessMap: this.roadMaps.roughnessMap,
+      roughness: isOffroad ? 0.94 : 0.82,
+      metalness: isOffroad ? 0.02 : 0.08,
       side: THREE.DoubleSide,
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
@@ -2181,6 +2288,21 @@ export class Racing3DRenderer {
     greenMesh.position.set(0.65, 0, 0.20);
     lightBoxGroup.add(greenMesh);
 
+    // Fake Glow Halos slightly offset in front of each traffic lamp
+    const redGlow = createFakeGlowSprite(this.glowTex, 0xff2a2a, 1.25, 0.9);
+    redGlow.position.set(-0.65, 0, 0.29);
+    lightBoxGroup.add(redGlow);
+
+    const amberGlow = createFakeGlowSprite(this.glowTex, 0xffaa00, 1.25, 0.9);
+    amberGlow.position.set(0, 0, 0.29);
+    amberGlow.visible = false;
+    lightBoxGroup.add(amberGlow);
+
+    const greenGlow = createFakeGlowSprite(this.glowTex, 0x10b981, 1.35, 0.95);
+    greenGlow.position.set(0.65, 0, 0.29);
+    greenGlow.visible = false;
+    lightBoxGroup.add(greenGlow);
+
     // Visor hoods
     const visorMat = new THREE.MeshPhongMaterial({ color: 0x090d16 });
     [-0.65, 0, 0.65].forEach((lx) => {
@@ -2197,7 +2319,7 @@ export class Racing3DRenderer {
     lightBoxGroup.lookAt(lightBoxGroup.position.clone().sub(tangent));
     gantry.add(lightBoxGroup);
 
-    this.startLights = { redMat, amberMat, greenMat };
+    this.startLights = { redMat, amberMat, greenMat, redGlow, amberGlow, greenGlow };
 
     // Crisp, perfectly aligned Checkerboard starting line on road deck right under the arch
     const startCheckeredMesh = this.createCheckeredLineMesh(gantryIdx);
@@ -2214,22 +2336,37 @@ export class Racing3DRenderer {
       this.startLights.redMat.color.setHex(0xff1111);
       this.startLights.amberMat.color.setHex(0x221100);
       this.startLights.greenMat.color.setHex(0x002211);
+      this.startLights.redGlow.visible = true;
+      this.startLights.amberGlow.visible = false;
+      this.startLights.greenGlow.visible = false;
     } else if (stage === 2) {
       this.startLights.redMat.color.setHex(0xff1111);
       this.startLights.amberMat.color.setHex(0xffaa00);
       this.startLights.greenMat.color.setHex(0x002211);
+      this.startLights.redGlow.visible = true;
+      this.startLights.amberGlow.visible = true;
+      this.startLights.greenGlow.visible = false;
     } else if (stage === 1) {
       this.startLights.redMat.color.setHex(0x330000);
       this.startLights.amberMat.color.setHex(0xffaa00);
       this.startLights.greenMat.color.setHex(0x002211);
+      this.startLights.redGlow.visible = false;
+      this.startLights.amberGlow.visible = true;
+      this.startLights.greenGlow.visible = false;
     } else if (stage === 'go') {
       this.startLights.redMat.color.setHex(0x330000);
       this.startLights.amberMat.color.setHex(0x221100);
       this.startLights.greenMat.color.setHex(0x10b981);
+      this.startLights.redGlow.visible = false;
+      this.startLights.amberGlow.visible = false;
+      this.startLights.greenGlow.visible = true;
     } else if (stage === 'off') {
       this.startLights.redMat.color.setHex(0x330000);
       this.startLights.amberMat.color.setHex(0x221100);
       this.startLights.greenMat.color.setHex(0x002211);
+      this.startLights.redGlow.visible = false;
+      this.startLights.amberGlow.visible = false;
+      this.startLights.greenGlow.visible = false;
     }
   }
 
@@ -2331,6 +2468,10 @@ export class Racing3DRenderer {
       groundGlow.position.y = -0.73;
       group.add(groundGlow);
 
+      // Additive Fake Glow Halo Sprite (zero post-processing cost)
+      const glowSprite = createFakeGlowSprite(this.glowTex, 0x34d399, 1.45, 0.65);
+      group.add(glowSprite);
+
       this.batteryPickupsGroup.add(group);
 
       this.batteryPickups.set(item.id, {
@@ -2341,6 +2482,7 @@ export class Racing3DRenderer {
         ring,
         aura,
         groundGlow,
+        glowSprite,
         basePos,
         surfaceUp,
         phase: Math.random() * Math.PI * 2,
@@ -2938,7 +3080,7 @@ export class Racing3DRenderer {
   ) {
     if (this.cyclists.has(id)) return;
 
-    const cyclist = createCyclist(name, jerseyColor, bikeColor, isPlayer, character);
+    const cyclist = createCyclist(name, jerseyColor, bikeColor, isPlayer, this.glowTex, character);
 
     // If custom 3D model is loaded, equip on every racer entering the track
     if (this.customBikeModel) {
@@ -3110,15 +3252,28 @@ export class Racing3DRenderer {
       cyclist.rollPivot.rotation.y = bikeYawWobble;
       cyclist.rollPivot.position.x = bikeLateralSway;
 
-      // Motor glow effect & Regenerative energy pulse (KERS)
+      // Motor glow effect & Regenerative energy pulse (KERS) + Fake Glow Sprite
+      const boostSpriteMat = cyclist.motorBoostGlow.material as THREE.SpriteMaterial;
       if (racer.isRegenActive) {
-        cyclist.motorGlow.intensity = 2.8 + Math.sin(this.elapsedTime * 16) * 0.8;
+        const pulse = Math.sin(this.elapsedTime * 16) * 0.5 + 0.5;
+        cyclist.motorGlow.intensity = 2.8 + pulse * 0.8;
         cyclist.motorGlow.color.setHex(0x10b981); // Emerald green for KERS regeneration
+        cyclist.motorBoostGlow.visible = true;
+        boostSpriteMat.color.setHex(0x10b981);
+        boostSpriteMat.opacity = 0.55 + pulse * 0.3;
+        cyclist.motorBoostGlow.scale.setScalar(0.85 + pulse * 0.25);
       } else if (racer.isMotorActive && racer.batteryPct > 1) {
-        cyclist.motorGlow.intensity = 2.2 + Math.sin(this.elapsedTime * 12) * 0.6;
+        const pulse = Math.sin(this.elapsedTime * 12) * 0.5 + 0.5;
+        cyclist.motorGlow.intensity = 2.2 + pulse * 0.6;
         cyclist.motorGlow.color.setHex(0x38bdf8); // Cyan for motor boost
+        cyclist.motorBoostGlow.visible = true;
+        boostSpriteMat.color.setHex(0x38bdf8);
+        boostSpriteMat.opacity = 0.6 + pulse * 0.32;
+        cyclist.motorBoostGlow.scale.setScalar(0.95 + pulse * 0.28);
       } else {
         cyclist.motorGlow.intensity = 0;
+        cyclist.motorBoostGlow.visible = false;
+        boostSpriteMat.opacity = 0;
       }
 
       // Battery LED indicator
@@ -3158,6 +3313,7 @@ export class Racing3DRenderer {
           (v.ring.material as THREE.MeshBasicMaterial).opacity = 0.88 * (1 - k);
           (v.aura.material as THREE.MeshBasicMaterial).opacity = 0.16 * (1 - k);
           (v.groundGlow.material as THREE.MeshBasicMaterial).opacity = 0.35 * (1 - k);
+          (v.glowSprite.material as THREE.SpriteMaterial).opacity = 0.7 * (1 - k);
           (v.core.material as THREE.MeshStandardMaterial).emissiveIntensity = 2.2 * (1 - k);
           if (k >= 1.0) {
             v.group.position.y = -9999;
@@ -3178,9 +3334,10 @@ export class Racing3DRenderer {
       v.ring.scale.setScalar(ringPulse);
       (v.ring.material as THREE.MeshBasicMaterial).opacity = 0.65 + ringPulse * 0.23;
 
-      // Soft aura breathing
+      // Soft aura breathing + additive Fake Glow Halo pulse
       const auraPulse = 0.14 + Math.sin(this.elapsedTime * 3.0 + v.phase) * 0.05;
       (v.aura.material as THREE.MeshBasicMaterial).opacity = auraPulse;
+      (v.glowSprite.material as THREE.SpriteMaterial).opacity = 0.52 + Math.sin(this.elapsedTime * 3.8 + v.phase) * 0.18;
     });
 
     // ── Smooth Spring-Arm Chase Camera Follow with Horizon Banking & Apex Anticipation (DeepSeek V4 Pro) ──
@@ -3269,6 +3426,43 @@ export class Racing3DRenderer {
         this.camera.fov = this.smoothFov;
         this.camera.updateProjectionMatrix();
       }
+
+      // 8. Dynamic Sun Shadow Follow (tight 72m frustum snapped to shadow texels for razor-sharp shadows)
+      if (this.sunLight) {
+        const texelSize = (36 * 2) / 2048;
+        const snapX = Math.round(playerPos.x / texelSize) * texelSize;
+        const snapY = Math.round(playerPos.y / texelSize) * texelSize;
+        const snapZ = Math.round(playerPos.z / texelSize) * texelSize;
+        this.sunLight.target.position.set(snapX, snapY, snapZ);
+        this.sunLight.position.set(
+          snapX + this.sunOffset.x,
+          snapY + this.sunOffset.y,
+          snapZ + this.sunOffset.z
+        );
+        this.sunLight.target.updateMatrixWorld();
+      }
+
+      // 9. Peripheral 3D Speed Lines & Electric Boost Streaks
+      const targetBoost = isBoosting ? 1 : 0;
+      const boostAlpha = 1 - Math.exp(-6.0 * dt);
+      this.smoothBoostRatio += (targetBoost - this.smoothBoostRatio) * boostAlpha;
+      this.speedLines?.update(dt, speed01, this.smoothBoostRatio);
+
+      // 10. Pooled Rear-Wheel Dust & Electric Boost Sparks (zero per-frame allocs)
+      if (this.wheelTrail) {
+        this.trailEmitScratch
+          .copy(playerPos)
+          .addScaledVector(lateralRight, targetLateral)
+          .addScaledVector(forward, -0.58);
+        this.wheelTrail.update(
+          dt,
+          this.trailEmitScratch,
+          forward,
+          speed01,
+          isBoosting,
+          this.trackId === 'offroad_downhill'
+        );
+      }
     }
 
     // ── Update Collision Shockwave ──
@@ -3301,6 +3495,9 @@ export class Racing3DRenderer {
       this.stadiumBlimp.rotation.y = -blimpT + Math.PI / 2;
     }
 
+    // Keep Golden-Hour Sky Dome centered on camera right before rendering
+    this.skyDome?.update(this.camera.position);
+
     // Render Scene
     this.renderer.render(this.scene, this.camera);
   }
@@ -3321,6 +3518,16 @@ export class Racing3DRenderer {
 
   dispose() {
     this.resizeObserver?.disconnect();
+    this.speedLines?.dispose();
+    this.speedLines = null;
+    this.skyDome?.dispose();
+    this.skyDome = null;
+    this.wheelTrail?.dispose();
+    this.wheelTrail = null;
+    this.roadMaps?.dispose();
+    this.roadMaps = null;
+    this.envHandle?.dispose();
+    this.envHandle = null;
     this.cyclists.clear();
     this.batteryPickups.clear();
     this.scene.traverse((obj) => {
@@ -3331,8 +3538,12 @@ export class Racing3DRenderer {
         } else {
           obj.material?.dispose();
         }
+      } else if (obj instanceof THREE.Sprite) {
+        obj.material?.dispose();
       }
     });
+    // Dispose shared radial glow texture once (single owner)
+    this.glowTex.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement) {
       this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);

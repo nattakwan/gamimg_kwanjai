@@ -14,6 +14,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { CharacterState } from '../../types/game';
+import { createStudioEnvironment } from '../../racing3d/graphicsEnhancements';
 
 interface Character3DViewerProps {
   character: CharacterState;
@@ -84,22 +85,26 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
     renderer.toneMappingExposure = 1.18;
     container.appendChild(renderer.domElement);
 
+    // 3.5 Procedural Studio IBL Environment for crisp goggles, hair & outfit sheen
+    const envHandle = createStudioEnvironment(renderer, scene, 0.65);
+
     updateCameraFraming(width, height);
 
     // 4. Lights
-    const ambientLight = new THREE.AmbientLight(0xfff7ed, 1.15);
+    const ambientLight = new THREE.AmbientLight(0xfff7ed, 0.85);
     scene.add(ambientLight);
 
     const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x15803d, 0.65);
     scene.add(hemiLight);
 
     // Main warm sunlight
-    const sunLight = new THREE.DirectionalLight(0xfffaea, 1.4);
+    const sunLight = new THREE.DirectionalLight(0xfffaea, 1.45);
     sunLight.position.set(3, 5, 4);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 1024;
     sunLight.shadow.mapSize.height = 1024;
-    sunLight.shadow.bias = -0.001;
+    sunLight.shadow.bias = -0.0006;
+    sunLight.shadow.normalBias = 0.02;
     scene.add(sunLight);
 
     // Soft rim / backlight for cartoon silhouette pop
@@ -1071,6 +1076,7 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
         }
       });
 
+      envHandle.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);

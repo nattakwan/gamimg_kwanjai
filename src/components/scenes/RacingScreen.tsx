@@ -334,6 +334,7 @@ export const RacingScreen: React.FC = () => {
 
   const container3dRef = useRef<HTMLDivElement | null>(null);
   const renderer3dRef = useRef<Racing3DRenderer | null>(null);
+  const boostVignetteRef = useRef<HTMLDivElement | null>(null);
   const prevRankRef = useRef<number>(playerRank);
 
   // Authoritative simulation state stored in ref: never triggers React effect teardowns or dt crushing
@@ -1088,6 +1089,16 @@ export const RacingScreen: React.FC = () => {
           })),
         ];
         renderer3dRef.current.update(racerUpdates, dt);
+
+        // Zero-React-rerender Boost & High-Speed Edge Vignette (pure CSS opacity update)
+        if (boostVignetteRef.current) {
+          const speedRatio = Math.min(1, sim.playerSpeedMps / 12.5);
+          const boostingNow = sim.motorPowerW > 5 && sim.batteryRemainingMah > 0;
+          const speedEdge = Math.max(0, (speedRatio - 0.55) / 0.45) * 0.45;
+          const boostEdge = boostingNow ? 0.55 : 0;
+          const targetOpacity = Math.min(0.88, speedEdge + boostEdge);
+          boostVignetteRef.current.style.opacity = targetOpacity.toFixed(3);
+        }
       }
 
       // ─── Throttled React HUD State Push (~15 Hz / 66ms) ───
@@ -1365,6 +1376,17 @@ export const RacingScreen: React.FC = () => {
       {/* Main 2.5D Race Track View */}
       <div className="relative flex-1 w-full overflow-hidden bg-slate-950 flex flex-col justify-end">
         <div ref={container3dRef} className="w-full h-full block absolute inset-0 cursor-crosshair overflow-hidden" />
+
+        {/* Zero-GPU-pass Boost & High-Speed Edge Vignette (ref-driven, 60 FPS safe) */}
+        <div
+          ref={boostVignetteRef}
+          className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-75"
+          style={{
+            opacity: 0,
+            background:
+              'radial-gradient(ellipse at center, rgba(0,0,0,0) 56%, rgba(14,165,233,0.22) 82%, rgba(56,189,248,0.42) 100%)',
+          }}
+        />
 
         {/* Floating Battery Pickup Toast */}
         {pickupToast && (
