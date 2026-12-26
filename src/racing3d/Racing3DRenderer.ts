@@ -63,7 +63,7 @@ export interface BatteryPickupVisual {
 
 // ─── Track Geometry Constants ───────────────────────────────────────────────
 
-const ROAD_HALF_WIDTH = 3.2;      // 6.4 m wide track (realistic 2-lane racing circuit / downhill trail)
+const ROAD_HALF_WIDTH = 4.6;      // 9.2 m wide asphalt track (~11m with kerbs/shoulders — comfortable 4-bike overtaking)
 const KERB_WIDTH = 0.6;           // Red/white kerbs
 const SHOULDER_WIDTH = 0.9;       // Outer shoulder
 const DECK_LIFT = 0.85;           // Elevates roadbed above terrain (eliminates clipping & horizon gaps)
