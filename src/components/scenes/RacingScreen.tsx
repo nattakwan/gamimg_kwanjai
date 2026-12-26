@@ -27,7 +27,14 @@ import {
   AlertTriangle,
   Scale,
   ShieldAlert,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
+import {
+  enterRacingFullscreen,
+  exitRacingFullscreen,
+  isFullscreenActive,
+} from '../../utils/fullscreen';
 import { useGameState } from '../../context/GameStateContext';
 import { AvatarRenderer } from '../common/AvatarRenderer';
 import { Racing3DRenderer, RacerUpdate } from '../../racing3d/Racing3DRenderer';
@@ -1297,6 +1304,21 @@ export const RacingScreen: React.FC = () => {
             title={isPaused ? 'เล่นต่อ' : 'หยุดชั่วคราว'}
           >
             {isPaused ? <Play className="w-5 h-5 text-emerald-400 fill-current" /> : <Pause className="w-5 h-5 text-amber-400" />}
+          </button>
+
+          {/* Fullscreen Toggle Button */}
+          <button
+            onClick={() => {
+              if (isFullscreenActive()) {
+                void exitRacingFullscreen();
+              } else {
+                void enterRacingFullscreen();
+              }
+            }}
+            className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 flex items-center justify-center transition shadow-md text-cyan-300"
+            title="สลับโหมดเต็มหน้าจอ (Fullscreen)"
+          >
+            {isFullscreenActive() ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
 
           {/* Live Position Rank */}

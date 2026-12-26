@@ -34,6 +34,7 @@ import { getTrackBotProfiles } from '../../engine/trackBotProfiles';
 import { AvatarRenderer } from '../common/AvatarRenderer';
 import { VoltDialog } from '../common/VoltDialog';
 import { TrackMap25D } from '../race/TrackMap25D';
+import { enterRacingFullscreen } from '../../utils/fullscreen';
 
 const playTone = (freq: number, type: OscillatorType = 'sine', duration: number = 0.15) => {
   try {
@@ -194,6 +195,7 @@ export const RacePrepScreen: React.FC = () => {
       return;
     }
     playTone(660, 'sine', 0.2);
+    void enterRacingFullscreen();
     updateRaceData({
       selectedTrackId,
       trackName: selectedTrack.name,
