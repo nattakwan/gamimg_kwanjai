@@ -12,6 +12,7 @@ import {
   analyzeCircuit,
 } from '../engine/circuitSimulator';
 import { CircuitComponent, CircuitWire } from '../types/game';
+import { diagnoseRaceOutcome, getTrackEngineeringHint } from '../engine/raceDiagnosis';
 
 interface TestResult {
   suite: string;
@@ -289,6 +290,30 @@ assert(perfectStudent === 100, 'Scoring Engine', 'Perfect Student gets 100/100 (
 
 const zeroReflectionStudent = computeCompositeReflectionScore(true, 3.0, 0.15, 30, 0);
 assert(zeroReflectionStudent === 80, 'Scoring Engine', 'Never award unearned points for unanswered reflections', `Expected 80, got ${zeroReflectionStudent}`);
+
+// -------------------------------------------------------------
+// SUITE 5: Post-Race Engineering Diagnosis (Pedagogical Balance)
+// -------------------------------------------------------------
+console.log('Running Suite 5: Post-Race Engineering Diagnosis...');
+const diagBase = {
+  trackId: 'hill_climb',
+  playerRank: 1,
+  nominalPackV: 24,
+  chosenMotorVoltage: 24,
+  totalCapacityMah: 2000,
+  batteryRemainingMah: 600,
+  hasBatteryExhausted: false,
+  isStalledOnHill: false,
+  totalRegeneratedMah: 40,
+  topSpeedKmh: 38,
+};
+assert(diagnoseRaceOutcome(diagBase).primaryCause === 'VICTORY', 'Race Diagnosis', 'Victory on rank 1 with healthy pack', 'Expected VICTORY');
+assert(diagnoseRaceOutcome({ ...diagBase, hasBatteryExhausted: true, batteryRemainingMah: 0 }).primaryCause === 'BATTERY_EXHAUSTED', 'Race Diagnosis', 'Battery Exhausted takes priority', 'Expected BATTERY_EXHAUSTED');
+assert(diagnoseRaceOutcome({ ...diagBase, playerRank: 4, isStalledOnHill: true }).primaryCause === 'HILL_STALL', 'Race Diagnosis', 'Hill Stall detected', 'Expected HILL_STALL');
+assert(diagnoseRaceOutcome({ ...diagBase, playerRank: 3, nominalPackV: 12, chosenMotorVoltage: 24 }).primaryCause === 'UNDERVOLTAGE', 'Race Diagnosis', 'Undervoltage detected on loss', 'Expected UNDERVOLTAGE');
+assert(diagnoseRaceOutcome({ ...diagBase, playerRank: 2 }).primaryCause === 'COMPETITIVE_PACE', 'Race Diagnosis', 'Competitive Pace on matched loss', 'Expected COMPETITIVE_PACE');
+assert(diagnoseRaceOutcome({ ...diagBase, totalCapacityMah: 0 }).primaryCause === 'INSUFFICIENT_DATA', 'Race Diagnosis', 'Insufficient Data on invalid inputs', 'Expected INSUFFICIENT_DATA');
+assert(getTrackEngineeringHint('endurance_route').hintTh.length > 10, 'Race Diagnosis', 'Non-empty Thai engineering hint', 'Expected non-empty hint');
 
 // -------------------------------------------------------------
 // SUMMARY & AUDIT OUTPUT

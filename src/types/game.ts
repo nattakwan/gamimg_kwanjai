@@ -28,6 +28,7 @@ export interface SceneMeta {
 }
 
 export interface CharacterState {
+  ember?: boolean;
   name: string;
   avatarId: string;
   gender: 'cadet_boy' | 'cadet_girl' | 'cadet_robot';

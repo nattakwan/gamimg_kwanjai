@@ -24,6 +24,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useGameState } from '../../context/GameStateContext';
+import { diagnoseRaceOutcome } from '../../engine/raceDiagnosis';
 import { AvatarRenderer } from '../common/AvatarRenderer';
 import { VoltDialog } from '../common/VoltDialog';
 import { CompetitorFinishResult } from '../../types/game';
@@ -345,7 +346,9 @@ export const RaceResultsScreen: React.FC = () => {
               <span className="w-6 h-6 rounded bg-slate-200 text-slate-600 font-mono font-bold flex items-center justify-center text-[11px]">
                 #4
               </span>
-              <span>{rank4th.avatarIcon}</span>
+              {rank4th.isPlayer && state.character.ember
+                ? <AvatarRenderer avatar={state.character} size="sm" mode="2d" />
+                : <span>{rank4th.avatarIcon}</span>}
               <span className="font-bold text-slate-700">{rank4th.name}</span>
               <span className="text-[10px] text-slate-500">({rank4th.bikeDesc})</span>
             </div>
@@ -354,6 +357,52 @@ export const RaceResultsScreen: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {/* Post-Race Engineering Diagnosis Card (Pedagogical Feedback) */}
+        {(() => {
+          const diag = diagnoseRaceOutcome({
+            trackId,
+            playerRank: rank,
+            nominalPackV: packV,
+            chosenMotorVoltage:
+              state.bikeSetup?.motorId?.includes('24') ? 24 : state.bikeSetup?.motorId?.includes('12') ? 12 : 5,
+            totalCapacityMah: packMah,
+            batteryRemainingMah: remainingMah,
+            hasBatteryExhausted: remainingMah <= 0.01 || remainingPct <= 0,
+            isStalledOnHill: !!state.raceData?.stalledOnHill,
+            totalRegeneratedMah: 0,
+            topSpeedKmh: topSpeed,
+          });
+          const isWin = diag.primaryCause === 'VICTORY';
+          return (
+            <div
+              className={`rounded-3xl p-4 md:p-5 border-2 shadow-sm ${
+                isWin
+                  ? 'bg-emerald-50/90 border-emerald-300'
+                  : 'bg-amber-50/95 border-amber-300'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <h3 className={`text-sm md:text-base font-black ${isWin ? 'text-emerald-900' : 'text-amber-950'}`}>
+                  🔬 วิเคราะห์ผลทางวิศวกรรม: {diag.headlineTh}
+                </h3>
+                {!isWin && (
+                  <button
+                    type="button"
+                    onClick={() => goToScene('bike_garage')}
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow cursor-pointer transition"
+                  >
+                    🔧 กลับไปปรับชุดแบตเตอรี่ที่โรงรถ
+                  </button>
+                )}
+              </div>
+              <p className="text-xs md:text-sm text-slate-700 leading-relaxed">{diag.explanationTh}</p>
+              <p className="text-xs font-semibold text-indigo-800 bg-white/80 rounded-xl px-3 py-2 mt-2 border border-indigo-100">
+                💡 แนวทางวิเคราะห์: {diag.engineeringHintTh}
+              </p>
+            </div>
+          );
+        })()}
 
         {/* Detailed Telemetry & Documented Scoring Rules (2 Columns) */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5">

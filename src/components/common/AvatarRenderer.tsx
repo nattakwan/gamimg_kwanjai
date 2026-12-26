@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { CharacterState } from '../../types/game';
+import { getGlbCharacterId, getGlbPreviewUrl, showGlbCharacter } from '../character/emberStanding';
 
 interface AvatarRendererProps {
   avatar: CharacterState;
@@ -117,6 +118,12 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
       charGroup.add(armR);
 
       scene.add(charGroup);
+      const glbId = getGlbCharacterId(avatar);
+      const removeEmber = glbId ? showGlbCharacter(charGroup, glbId, -0.88) : undefined;
+      if (glbId) {
+        camera.position.set(0, 0, 2.8);
+        camera.lookAt(0, 0, 0);
+      }
 
       mountRef.current.appendChild(renderer.domElement);
 
@@ -131,6 +138,7 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
 
       return () => {
         cancelAnimationFrame(frameId);
+        removeEmber?.();
         if (renderer && renderer.domElement && renderer.domElement.parentNode) {
           renderer.domElement.parentNode.removeChild(renderer.domElement);
         }
@@ -142,6 +150,12 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
   }, [avatar, mode, size, enableRotation]);
 
   if (mode === '2d' || !webGlSupported) {
+    const glbId = getGlbCharacterId(avatar);
+    if (glbId) return (
+      <img src={getGlbPreviewUrl(glbId)} alt={glbId} width={currentSize.width} height={currentSize.height}
+        className={`rounded-full object-cover object-top ${className}`}
+        style={{ width: currentSize.width, height: currentSize.height }} />
+    );
     return (
       <div
         className={`relative flex items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700 overflow-hidden shadow-inner ${className}`}

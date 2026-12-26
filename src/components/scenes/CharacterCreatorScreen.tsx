@@ -132,13 +132,15 @@ const OUTFIT_COLORS = [
 export const CharacterCreatorScreen: React.FC = () => {
   const { state, updateCharacter, goToScene } = useGameState();
 
-  const [charDraft, setCharDraft] = useState<CharacterState>({
+  const [charDraft, setDraft] = useState<CharacterState>({
     ...state.character,
     faceStyle: state.character.faceStyle || 3,
     hairStyle: state.character.hairStyle || 'short_crop',
     jacketStyle: state.character.jacketStyle || 'adventurer_shirt',
   });
 
+  const setCharDraft = (edit: (prev: CharacterState) => CharacterState) =>
+    setDraft(prev => ({ ...edit(prev), ember: false }));
   const [isEditingName, setIsEditingName] = useState<boolean>(false);
   const [nameInputValue, setNameInputValue] = useState<string>(charDraft.name || 'Alis');
 
@@ -252,10 +254,10 @@ export const CharacterCreatorScreen: React.FC = () => {
         hasPetHamster: false,
       }));
     } else if (archetype === 'professor') {
-      setNameInputValue('ดร.วัตต์ (Prof. Watt)');
+      setNameInputValue('บิ๊กโบ (Bigbo)');
       setCharDraft((prev) => ({
         ...prev,
-        name: 'ดร.วัตต์ (Prof. Watt)',
+        name: 'บิ๊กโบ (Bigbo)',
         gender: 'cadet_boy',
         bodyType: 'boy',
         hairStyle: 'wild_scientist',
@@ -397,52 +399,13 @@ export const CharacterCreatorScreen: React.FC = () => {
           )}
         </div>
 
-        {/* Gender Selection Badges (Matching Screenshot) */}
-        <div className="flex items-center gap-2.5">
-          {/* Female Icon Badge */}
-          <button
-            type="button"
-            onClick={handleSelectGirl}
-            className={`w-11 h-11 md:w-13 md:h-13 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer shadow-lg active:scale-95 border-2 ${
-              isGirl
-                ? 'bg-[#ea580c] border-amber-300 shadow-orange-500/50 scale-105 ring-4 ring-orange-400/30'
-                : 'bg-[#1e3a34] hover:bg-[#254942] border-[#2e5950] opacity-85 hover:opacity-100'
-            }`}
-            title="เลือกตัวละครหญิง (Cadet Girl)"
-          >
-            {/* Female Figure Silhouette */}
-            <svg className="w-6 h-6 md:w-7 md:h-7 fill-white drop-shadow" viewBox="0 0 24 24">
-              <circle cx="12" cy="5" r="3" />
-              <path d="M12 9c-2.5 0-4.5 1.8-4.5 4.2l1.2 6.8h6.6l1.2-6.8c0-2.4-2-4.2-4.5-4.2z" />
-            </svg>
-          </button>
-
-          {/* Male Icon Badge (Selected in screenshot) */}
-          <button
-            type="button"
-            onClick={handleSelectBoy}
-            className={`w-11 h-11 md:w-13 md:h-13 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer shadow-lg active:scale-95 border-2 ${
-              !isGirl
-                ? 'bg-[#ea580c] border-amber-300 shadow-orange-500/50 scale-105 ring-4 ring-orange-400/30'
-                : 'bg-[#1e3a34] hover:bg-[#254942] border-[#2e5950] opacity-85 hover:opacity-100'
-            }`}
-            title="เลือกตัวละครชาย (Cadet Boy)"
-          >
-            {/* Male Figure Silhouette */}
-            <svg className="w-6 h-6 md:w-7 md:h-7 fill-white drop-shadow" viewBox="0 0 24 24">
-              <circle cx="12" cy="5" r="3" />
-              <path d="M14 9h-4c-1.1 0-2 .9-2 2v5h2v6h4v-6h2v-5c0-1.1-.9-2-2-2z" />
-            </svg>
-          </button>
-        </div>
-
         {/* Quick Archetype Preset Selectors (ELECTRIO & Adventurer Styles) */}
         <div className="flex flex-wrap items-center justify-center gap-1.5 px-2">
           <button
             type="button"
             onClick={() => handleSelectPreset('tech_girl')}
             className={`px-2.5 py-1 rounded-full text-xs md:text-sm font-black transition-all flex items-center gap-1 shadow-md active:scale-95 cursor-pointer border ${
-              charDraft.archetype === 'tech_girl' || (isGirl && charDraft.hairStyle === 'side_braid')
+              !charDraft.ember && (charDraft.archetype === 'tech_girl' || (isGirl && charDraft.hairStyle === 'side_braid'))
                 ? 'bg-gradient-to-r from-sky-500 to-cyan-500 text-white border-cyan-300 ring-2 ring-cyan-300/50 scale-105'
                 : 'bg-[#153428]/85 hover:bg-[#1f4a39] text-[#e0f2fe] border-[#2e5950]'
             }`}
@@ -456,21 +419,25 @@ export const CharacterCreatorScreen: React.FC = () => {
             type="button"
             onClick={() => handleSelectPreset('professor')}
             className={`px-2.5 py-1 rounded-full text-xs md:text-sm font-black transition-all flex items-center gap-1 shadow-md active:scale-95 cursor-pointer border ${
-              charDraft.archetype === 'professor' || charDraft.jacketStyle === 'tweed_professor'
+              !charDraft.ember && (charDraft.archetype === 'professor' || charDraft.jacketStyle === 'tweed_professor')
                 ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-white border-amber-300 ring-2 ring-amber-300/50 scale-105'
                 : 'bg-[#153428]/85 hover:bg-[#1f4a39] text-[#fef3c7] border-[#2e5950]'
             }`}
-            title="ดร.วัตต์: ศาสตราจารย์สติเฟื่อง แว่นกลม แว่นก๊อกเกิล และหนูแฮมสเตอร์"
+            title="บิ๊กโบ (Bigbo): นักซิ่งสายพลัง อกกว้าง เสื้อกั๊กน้ำเงิน-แดง"
           >
-            <span>🔬</span>
-            <span>ศ.ดร.วัตต์ (Prof. Watt)</span>
+            <img
+              src="/models/bigbo-preview.png"
+              alt=""
+              className="w-5 h-5 rounded-full object-cover object-top border border-white/40"
+            />
+            <span>บิ๊กโบ (Bigbo)</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleSelectPreset('adventurer')}
             className={`px-2.5 py-1 rounded-full text-xs md:text-sm font-black transition-all flex items-center gap-1 shadow-md active:scale-95 cursor-pointer border ${
-              charDraft.archetype === 'adventurer' || (!isGirl && charDraft.jacketStyle === 'adventurer_shirt')
+              !charDraft.ember && (charDraft.archetype === 'adventurer' || (!isGirl && charDraft.jacketStyle === 'adventurer_shirt'))
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-300 ring-2 ring-emerald-300/50 scale-105'
                 : 'bg-[#153428]/85 hover:bg-[#1f4a39] text-[#dcfce7] border-[#2e5950]'
             }`}
@@ -479,261 +446,55 @@ export const CharacterCreatorScreen: React.FC = () => {
             <span>🚴</span>
             <span>อลิส (Adventurer)</span>
           </button>
+
+          <button
+            type="button"
+            aria-pressed={!!charDraft.ember}
+            onClick={() => setDraft(prev => ({ ...prev, ember: true, name: prev.ember ? prev.name : 'เอ็มเบอร์ (Ember)' }))}
+            className={`px-2.5 py-1 rounded-full text-xs md:text-sm font-black transition-all flex items-center gap-1.5 shadow-md active:scale-95 cursor-pointer border ${
+              charDraft.ember
+                ? 'bg-gradient-to-r from-orange-500 to-rose-500 text-white border-orange-300 ring-2 ring-orange-300/50 scale-105'
+                : 'bg-[#153428]/85 hover:bg-[#1f4a39] text-[#ffedd5] border-[#2e5950]'
+            }`}
+            title="เอ็มเบอร์ (Ember): นักซิ่งผมแดง 3D โมเดลพิเศษ"
+          >
+            <img
+              src="/models/ember-preview.png"
+              alt=""
+              className="w-5 h-5 rounded-full object-cover object-top border border-white/40"
+            />
+            <span>เอ็มเบอร์ (Ember)</span>
+          </button>
         </div>
       </header>
 
-      {/* ── Main Interactive Section: Left Controls, 3D Character, Right Controls ── */}
-      <main className="relative z-10 flex-1 min-h-0 w-full max-w-6xl mx-auto px-3 sm:px-4 md:px-6 grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-4 py-1">
-        {/* ── Left Column: Hair Color, Skin Tone, Face ── */}
-        <div className="md:col-span-3 flex flex-row md:flex-col flex-wrap md:flex-nowrap gap-2 md:gap-3.5 justify-center items-center order-2 md:order-1">
-          {/* 1. Hair Color Stepper */}
-          <div className="flex flex-col items-center">
-            <span className="text-xs md:text-sm font-black text-[#fef08a] drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] tracking-wide mb-0.5">
-              Hair Color
-            </span>
-            <div className="w-full max-w-[190px] bg-[#1d3d2c]/90 border-2 border-[#37694d] rounded-2xl p-1 shadow-xl flex items-center justify-between gap-1 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => handleHairColorStep(-1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="สีก่อนหน้า"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="flex items-center gap-1.5 font-mono font-black text-white text-sm md:text-base">
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-white/60 shadow"
-                  style={{ backgroundColor: HAIR_COLORS[hairColorIdx].id }}
-                />
-                <span>
-                  {hairColorIdx + 1}/{HAIR_COLORS.length}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleHairColorStep(1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="สีถัดไป"
-              >
-                <ChevronRight className="w-5 h-5 stroke-[3]" />
-              </button>
-            </div>
-          </div>
-
-          {/* 2. Skin Tone Stepper */}
-          <div className="flex flex-col items-center">
-            <span className="text-xs md:text-sm font-black text-[#fef08a] drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] tracking-wide mb-0.5">
-              Skin Tone
-            </span>
-            <div className="w-full max-w-[190px] bg-[#1d3d2c]/90 border-2 border-[#37694d] rounded-2xl p-1 shadow-xl flex items-center justify-between gap-1 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => handleSkinToneStep(-1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="โทนสีก่อนหน้า"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="flex items-center gap-1.5 font-mono font-black text-white text-sm md:text-base">
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-white/60 shadow"
-                  style={{ backgroundColor: SKIN_TONES[skinToneIdx].id }}
-                />
-                <span>
-                  {skinToneIdx + 1}/{SKIN_TONES.length}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleSkinToneStep(1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="โทนสีถัดไป"
-              >
-                <ChevronRight className="w-5 h-5 stroke-[3]" />
-              </button>
-            </div>
-          </div>
-
-          {/* 3. Face Stepper */}
-          <div className="flex flex-col items-center">
-            <span className="text-xs md:text-sm font-black text-[#fef08a] drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] tracking-wide mb-0.5">
-              Face
-            </span>
-            <div className="w-full max-w-[190px] bg-[#1d3d2c]/90 border-2 border-[#37694d] rounded-2xl p-1 shadow-xl flex items-center justify-between gap-1 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => handleFaceStyleStep(-1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="ใบหน้าก่อนหน้า"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="font-mono font-black text-white text-sm md:text-base">
-                {faceStyleIdx + 1}/{FACE_STYLES.length}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleFaceStyleStep(1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="ใบหน้าถัดไป"
-              >
-                <ChevronRight className="w-5 h-5 stroke-[3]" />
-              </button>
-            </div>
-            <span className="text-[10px] font-bold text-emerald-950 mt-0.5 drop-shadow-sm">
-              {FACE_STYLES[faceStyleIdx].name.split('(')[0]}
-            </span>
-          </div>
-        </div>
-
-        {/* ── Center Column: 3D Character Viewer (6 Cols) ── */}
-        <div className="md:col-span-6 h-[280px] sm:h-[340px] md:h-[420px] lg:h-[480px] flex items-center justify-center relative order-1 md:order-2">
+      {/* ── Main Interactive Section: Large Centered 3D Character Viewer ── */}
+      <main className="relative z-10 flex-1 min-h-0 w-full max-w-4xl mx-auto px-4 flex flex-col items-center justify-start pt-1 pb-10">
+        <div className="w-full max-w-xl h-[360px] sm:h-[420px] md:h-[490px] lg:h-[540px] flex items-center justify-center relative">
           <Character3DViewer character={charDraft} className="w-full h-full" />
-        </div>
-
-        {/* ── Right Column: Hair Style, Outfit, Outfit Color ── */}
-        <div className="md:col-span-3 flex flex-row md:flex-col flex-wrap md:flex-nowrap gap-2 md:gap-3.5 justify-center items-center order-3">
-          {/* 1. Hair Style Stepper */}
-          <div className="flex flex-col items-center">
-            <span className="text-xs md:text-sm font-black text-[#fef08a] drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] tracking-wide mb-0.5">
-              Hair Style
-            </span>
-            <div className="w-full max-w-[190px] bg-[#1d3d2c]/90 border-2 border-[#37694d] rounded-2xl p-1 shadow-xl flex items-center justify-between gap-1 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => handleHairStyleStep(-1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="ทรงผมก่อนหน้า"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="font-mono font-black text-white text-sm md:text-base">
-                {hairStyleIdx + 1}/{HAIR_STYLES.length}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleHairStyleStep(1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="ทรงผมถัดไป"
-              >
-                <ChevronRight className="w-5 h-5 stroke-[3]" />
-              </button>
-            </div>
-            <span className="text-[10px] font-bold text-emerald-950 mt-0.5 drop-shadow-sm text-center">
-              {HAIR_STYLES[hairStyleIdx].name.split('(')[0]}
-            </span>
-          </div>
-
-          {/* 2. Outfit Stepper */}
-          <div className="flex flex-col items-center">
-            <span className="text-xs md:text-sm font-black text-[#fef08a] drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] tracking-wide mb-0.5">
-              Outfit
-            </span>
-            <div className="w-full max-w-[190px] bg-[#1d3d2c]/90 border-2 border-[#37694d] rounded-2xl p-1 shadow-xl flex items-center justify-between gap-1 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => handleOutfitStep(-1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="ชุดก่อนหน้า"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="font-mono font-black text-white text-sm md:text-base">
-                {outfitIdx + 1}/{OUTFITS.length}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleOutfitStep(1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="ชุดถัดไป"
-              >
-                <ChevronRight className="w-5 h-5 stroke-[3]" />
-              </button>
-            </div>
-            <span className="text-[10px] font-bold text-emerald-950 mt-0.5 drop-shadow-sm text-center">
-              {OUTFITS[outfitIdx].name.split('(')[0]}
-            </span>
-          </div>
-
-          {/* 3. Outfit Color Stepper */}
-          <div className="flex flex-col items-center">
-            <span className="text-xs md:text-sm font-black text-[#fef08a] drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] tracking-wide mb-0.5">
-              Color
-            </span>
-            <div className="w-full max-w-[190px] bg-[#1d3d2c]/90 border-2 border-[#37694d] rounded-2xl p-1 shadow-xl flex items-center justify-between gap-1 backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => handleOutfitColorStep(-1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="สีก่อนหน้า"
-              >
-                <ChevronLeft className="w-5 h-5 stroke-[3]" />
-              </button>
-
-              <div className="flex items-center gap-1.5 font-mono font-black text-white text-sm md:text-base">
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-white/60 shadow"
-                  style={{ backgroundColor: OUTFIT_COLORS[outfitColorIdx].id }}
-                />
-                <span>
-                  {outfitColorIdx + 1}/{OUTFIT_COLORS.length}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleOutfitColorStep(1)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-r from-[#2f5e43] to-[#244933] hover:brightness-110 active:scale-95 text-[#fde047] flex items-center justify-center transition shadow cursor-pointer border border-[#437b58]"
-                title="สีถัดไป"
-              >
-                <ChevronRight className="w-5 h-5 stroke-[3]" />
-              </button>
-            </div>
-          </div>
         </div>
       </main>
 
-      {/* ── Bottom Action Toolbar — Sticky/Docked across all screens ── */}
-      <footer className="sticky bottom-0 md:relative z-30 pb-2 md:pb-4 pt-2 px-3 md:px-4 flex items-center justify-center gap-2 md:gap-3 max-w-xl mx-auto w-full shrink-0 bg-gradient-to-t from-[#1b3815]/90 via-[#23481a]/60 to-transparent backdrop-blur-xs rounded-t-2xl">
+      {/* ── Bottom Action Toolbar — Equal-size balanced buttons ── */}
+      <footer className="sticky bottom-0 md:relative z-30 pb-3 md:pb-4 pt-2 px-3 md:px-4 grid grid-cols-2 gap-3 max-w-md mx-auto w-full shrink-0">
         {/* Back Button */}
         <button
           type="button"
           onClick={() => goToScene('main_menu')}
-          className="px-3 md:px-4 py-2.5 md:py-3 rounded-2xl bg-[#1e293b]/90 hover:bg-[#334155] border-2 border-slate-600 text-white font-bold text-xs md:text-sm flex items-center gap-1.5 shadow-lg active:scale-95 transition cursor-pointer backdrop-blur-md"
+          className="w-full h-12 md:h-13 px-4 rounded-2xl bg-[#1e293b]/95 hover:bg-[#334155] border-2 border-slate-500/80 text-white font-black text-sm md:text-base flex items-center justify-center gap-2 shadow-lg active:scale-95 transition cursor-pointer backdrop-blur-md"
         >
-          <ArrowLeft className="w-3.5 h-3.5 md:w-4 md:h-4" />
+          <ArrowLeft className="w-4 h-4 md:w-5 md:h-5 stroke-[2.5]" />
           <span>เมนูหลัก</span>
         </button>
 
-        {/* Randomize Button */}
-        <button
-          type="button"
-          onClick={handleRandomize}
-          className="px-3 md:px-4 py-2.5 md:py-3 rounded-2xl bg-[#0f766e]/90 hover:bg-[#115e59] border-2 border-[#14b8a6] text-amber-200 font-bold text-xs md:text-sm flex items-center gap-1.5 shadow-lg active:scale-95 transition cursor-pointer backdrop-blur-md"
-          title="สุ่มรูปลักษณ์ตัวละคร"
-        >
-          <Dice5 className="w-3.5 h-3.5 md:w-4 md:h-4" />
-          <span>สุ่มรูปลักษณ์</span>
-        </button>
-
-        {/* Save & Confirm Button */}
+        {/* Save Button */}
         <button
           type="button"
           onClick={handleSaveAndContinue}
-          className="flex-1 py-2.5 md:py-3.5 px-4 md:px-6 rounded-2xl bg-gradient-to-r from-[#ea580c] via-[#f59e0b] to-[#eab308] hover:brightness-110 text-slate-950 font-black text-xs md:text-base flex items-center justify-center gap-1.5 md:gap-2 shadow-xl shadow-amber-500/40 active:scale-98 transition border-2 border-amber-200 cursor-pointer"
+          className="w-full h-12 md:h-13 px-4 rounded-2xl bg-gradient-to-r from-[#ea580c] via-[#f59e0b] to-[#eab308] hover:brightness-110 text-slate-950 font-black text-sm md:text-base flex items-center justify-center gap-2 shadow-xl shadow-amber-500/40 active:scale-95 transition border-2 border-amber-200 cursor-pointer"
         >
-          <Save className="w-3.5 h-3.5 md:w-4 md:h-4" />
-          <span>บันทึกตัวละคร (Confirm)</span>
+          <Save className="w-4 h-4 md:w-5 md:h-5 stroke-[2.5]" />
+          <span>บันทึกตัวละคร</span>
           <ArrowRight className="w-4 h-4 md:w-5 md:h-5 stroke-[3]" />
         </button>
       </footer>

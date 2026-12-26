@@ -14,27 +14,20 @@
   - **ตรรกะ AI คู่แข่ง (Competitor AI Strategy):** Dynamic Pacing, Rubber-banding, การดูดลมท้าย (Slipstream), การเข้าโค้งและหลบหลีก
   - **การแก้บั๊กซับซ้อนระดับสูง (Deep Debugging):** วิเคราะห์และแก้ปัญหา Memory leak ใน WebGL/Three.js, การกระตุกของเฟรมเรต, Buffer management, Race conditions
 
-### ⚡ 1.2 DeepSeek Flash (Fast Coding, Routine Development & Tab Autocomplete)
+### ⚡ 1.2 DeepSeek V4.1 Flash (Medium — งานทั่วไป & Tab Autocomplete)
 * **หน้าที่หลัก:**
   - **เติมโค้ดอัตโนมัติความเร็วสูง (High-Speed Tab Autocomplete):** ทำงานร่วมกับ Continue / Roo Code ใน IDE สำหรับงานเขียนโค้ดบรรทัดต่อบรรทัดแบบเรียลไทม์
-  - **งานเขียน TypeScript Types / Interfaces:** นิยาม Data Structures, Configs, Game state models, Constants
-  - **งานปรับแต่งสี วัสดุ และแสงเงา (Materials & Styling):** ปรับแต่งค่าสี, Material properties (`roughness`, `metalness`, `shininess`), สีผิว, แสงเงาเบื้องต้น, Tailwind CSS classes
-  - **Utility & Helper Functions:** ฟังก์ชันคำนวณแปลงหน่วย ($m/s \leftrightarrow km/h$, $V, A, W$), ฟังก์ชันจัดรูปแบบเวลา (Lap timer, Formatters)
-  - **Unit Testing & Test Helpers:** สร้างและรันชุดทดสอบเบื้องต้น
+  - **งานทั่วไป & TypeScript Types / Interfaces:** นิยาม Data Structures, Configs, Game state models, Constants, Utility & Helper Functions, ปรับแต่งสี/Tailwind CSS และ Unit Tests
 
-### 🖼️ 1.3 Gemini 3.8 Flash (Vision, UI & Large Context)
-* **โมเดลที่ใช้งาน:** `gemini-3.8-flash` (หรือ `Gemini 3.8 Flash High` บน Antigravity IDE)
-* **หน้าที่หลัก:**
-  - **การประมวลผลรูปภาพ (Vision / Multimodal):** วิเคราะห์ภาพตัวอย่าง UI (เช่น ตัวละคร Mockup, ฉากสนามแข่ง 3D, ภาพถ่ายอุปกรณ์วงจรจริงที่ผู้ใช้อัปโหลด) เพื่อนำมาถอดแบบดีไซน์
-  - **อ่านบริบททั้งโปรเจกต์ (Wide Context):** อ่านและวิเคราะห์ไฟล์จำนวนมากพร้อมกัน สรุปสถาปัตยกรรมระบบ ด้วย Context Window ขนาดใหญ่พิเศษและความเร็วสูง
-  - **งาน Frontend UI:** ออกแบบและประกอบ UI Component (React + Tailwind CSS) ครอบฉาก 3D เช่น หน้า Dashboard, ปุ่มควบคุม, แถบสถานะ, Modal dialogs
+### 🤖 1.3 ChatGPT / Codex (`gpt-6.3-astra`) & Gemini (Antigravity IDE)
+* **ChatGPT / Codex (`gpt-6.3-astra` via `multi-ai-bridge`):** ออกแบบสถาปัตยกรรมระบบ, สคริปต์ Blender 5.3 (`bpy`), และรีวิวโค้ด (`codex_review`)
+* **Gemini (เลือกโมเดลใน Antigravity IDE โดยตรง):** Lead Orchestrator, วิเคราะห์ภาพ/หน้าจอจริง (Vision), รวมโค้ด, ทดสอบ, และปรับปรุง Frontend UI
 
 ---
 
 ## 2. การตั้งค่าสิ่งแวดล้อม (Environment & Keys)
 * `DEEPSEEK_API_KEY`: จัดเก็บใน `.env` และ Windows User Environment Variables
-* `GEMINI_API_KEY`: จัดเก็บใน `.env`
-* คอนฟิกโมเดลสำหรับ Continue อยู่ที่ `.continue/config.json` และ `~/.continue/config.yaml` โดยรองรับทั้ง `deepseek-v4-pro` และ `deepseek-flash` (พร้อม fallback ไปยัง `deepseek-reasoner` และ `deepseek-chat`)
+* คอนฟิกโมเดลสำหรับ Continue อยู่ที่ `.continue/config.json` โดยแบ่งเป็น `deepseek-v4-pro` (Thinking High สำหรับงาน 3D/เขียนโปรแกรม) และ `deepseek-v4.1-flash` (Medium สำหรับงานทั่วไป/Autocomplete)
 
 ---
 
@@ -42,5 +35,10 @@
 * **พื้นที่พัฒนาหลัก:** `e:\gittest\gamimg_kwanjai`
 * **สถานะโครงการข้ามเครื่อง:** ยกเลิกการซิงค์และใช้งานบนเครื่องมหาวิทยาลัยแล้ว เน้นการพัฒนา ทดสอบ และรันบนเครื่องนี้เครื่องเดียว (Local Workstation)
 * ไม่จำเป็นต้องรันสคริปต์ซิงค์ OneDrive หรือ Chat Export/Import ก่อนจบงานอีกต่อไป ให้เน้นการพัฒนาฟีเจอร์ กราฟิก 3D และระบบเกมบนเครื่องนี้โดยตรง
+
+---
+
+## 4. กติกาการถามเลือก AI ก่อนเริ่มงาน (Mandatory AI Role Confirmation)
+* ก่อนลงมือทำ **ทุกงาน** (รวมถึงงานปรับแก้ย่อย งานปั้น Blender หรือการปรับ UI) ให้ถามผู้ใช้ก่อนทุกครั้งผ่าน `ask_question` ว่าจะใช้ AI ตัวไหนทำหน้าที่อะไร เว้นแต่ผู้ใช้ระบุไว้ชัดเจนในข้อความนั้นแล้ว
 
 

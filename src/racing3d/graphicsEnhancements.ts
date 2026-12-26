@@ -275,24 +275,90 @@ export class SpeedLinesEffect implements DisposableHandle {
   }
 }
 
-// ─── Golden-Hour Sky Dome (Single Draw Call, No EffectComposer) ──────────────
+// ─── Track-Biome Atmospheric Sky Dome (Single Draw Call, No EffectComposer) ─
 
 export const GOLDEN_HOUR_HORIZON_HEX = 0xf0b882;
 
+export interface TrackAtmospherePalette {
+  horizonHex: number;
+  midSkyHex: number;
+  zenithHex: number;
+  sunHex: number;
+  sunLightHex: number;
+  ambientHex: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  sunIntensity: number;
+  sunOffset: [number, number, number];
+  warmBandStrength: number;
+}
+
+export function getTrackAtmospherePalette(trackId: string): TrackAtmospherePalette {
+  if (trackId === 'endurance_route') {
+    // Warm Golden-Hour Afternoon
+    return {
+      horizonHex: 0xf0b882,
+      midSkyHex: 0x5fa4dc,
+      zenithHex: 0x1b3f7a,
+      sunHex: 0xfff1cc,
+      sunLightHex: 0xffe1ad,
+      ambientHex: 0xffe9cc,
+      hemiSkyHex: 0xfde2b8,
+      hemiGroundHex: 0x263d28,
+      sunIntensity: 1.78,
+      sunOffset: [54, 46, -58],
+      warmBandStrength: 1.0,
+    };
+  }
+  if (trackId === 'offroad_downhill') {
+    // Sunlit Red-Rock Canyon Daylight
+    return {
+      horizonHex: 0xebd2b5,
+      midSkyHex: 0x6ba7d6,
+      zenithHex: 0x24558f,
+      sunHex: 0xfff6e0,
+      sunLightHex: 0xfff0d4,
+      ambientHex: 0xfef3e2,
+      hemiSkyHex: 0xe6f2ff,
+      hemiGroundHex: 0x6b3f23,
+      sunIntensity: 1.85,
+      sunOffset: [64, 72, -48],
+      warmBandStrength: 0.55,
+    };
+  }
+  // flat_sprint & hill_climb: Crisp Alpine Daylight (natural vivid greens & sharp shadows)
+  return {
+    horizonHex: 0xd8ecfa,
+    midSkyHex: 0x5ea6e0,
+    zenithHex: 0x1d4f91,
+    sunHex: 0xfffaf0,
+    sunLightHex: 0xfff8eb,
+    ambientHex: 0xeef6ff,
+    hemiSkyHex: 0xd9eeff,
+    hemiGroundHex: 0x294d2c,
+    sunIntensity: 1.82,
+    sunOffset: [66, 86, -50],
+    warmBandStrength: 0.22,
+  };
+}
+
 export interface SkyDomeHandle extends DisposableHandle {
   readonly object: THREE.Mesh;
+  readonly palette: TrackAtmospherePalette;
   update(cameraPos: THREE.Vector3): void;
 }
 
 /**
- * Single-draw-call Golden-Hour atmospheric Sky Dome with glowing sun disc & Mie halo.
- * Fog is disabled on the dome and the horizon color matches `GOLDEN_HOUR_HORIZON_HEX`.
+ * Single-draw-call atmospheric Sky Dome with glowing sun disc & Mie halo,
+ * adapting seamlessly to each track's natural biome palette.
  */
-export function createGoldenHourSkyDome(sunDir: THREE.Vector3): SkyDomeHandle {
-  const horizonColor = new THREE.Color(GOLDEN_HOUR_HORIZON_HEX);
-  const midSkyColor = new THREE.Color(0x5fa4dc);
-  const zenithColor = new THREE.Color(0x1b3f7a);
-  const sunColor = new THREE.Color(0xfff1cc);
+export function createAtmosphericSkyDome(trackId: string): SkyDomeHandle {
+  const palette = getTrackAtmospherePalette(trackId);
+  const horizonColor = new THREE.Color(palette.horizonHex);
+  const midSkyColor = new THREE.Color(palette.midSkyHex);
+  const zenithColor = new THREE.Color(palette.zenithHex);
+  const sunColor = new THREE.Color(palette.sunHex);
+  const sunDir = new THREE.Vector3(...palette.sunOffset).normalize();
 
   const geo = new THREE.SphereGeometry(1800, 28, 18);
   const mat = new THREE.ShaderMaterial({
@@ -301,11 +367,12 @@ export function createGoldenHourSkyDome(sunDir: THREE.Vector3): SkyDomeHandle {
     depthTest: true,
     fog: false,
     uniforms: {
-      uSunDir: { value: sunDir.clone().normalize() },
+      uSunDir: { value: sunDir },
       uHorizon: { value: horizonColor },
       uMidSky: { value: midSkyColor },
       uZenith: { value: zenithColor },
       uSunColor: { value: sunColor },
+      uWarmBand: { value: palette.warmBandStrength },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -321,23 +388,24 @@ export function createGoldenHourSkyDome(sunDir: THREE.Vector3): SkyDomeHandle {
       uniform vec3 uMidSky;
       uniform vec3 uZenith;
       uniform vec3 uSunColor;
+      uniform float uWarmBand;
 
       void main() {
         vec3 d = normalize(vDir);
         float y = clamp(d.y, 0.0, 1.0);
 
-        // Smooth atmospheric elevation gradient: warm golden horizon -> clear azure -> deep cobalt zenith
-        vec3 col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.32, y));
+        // Smooth atmospheric elevation gradient: horizon mist -> clear sky -> deep zenith
+        vec3 col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.30, y));
         col = mix(col, uZenith, smoothstep(0.28, 0.92, y));
 
-        // Warm horizon band glow near the sun azimuth
+        // Horizon atmospheric scattering near sun azimuth
         float sunCos = max(dot(d, uSunDir), 0.0);
         float horizonBand = exp(-y * 7.5);
-        col += vec3(0.32, 0.16, 0.04) * horizonBand * (0.35 + 0.65 * pow(sunCos, 3.0));
+        col += vec3(0.30, 0.16, 0.05) * uWarmBand * horizonBand * (0.35 + 0.65 * pow(sunCos, 3.0));
 
-        // Crisp sun disc + soft Mie scattering halo (fake bloom, zero extra render pass)
+        // Crisp sun disc + soft Mie scattering halo
         float sunDisc = smoothstep(0.9991, 0.99965, sunCos);
-        float sunHalo = pow(sunCos, 42.0) * 0.55 + pow(sunCos, 9.0) * 0.22;
+        float sunHalo = pow(sunCos, 42.0) * 0.48 + pow(sunCos, 9.0) * 0.18;
         col += uSunColor * (sunDisc * 2.4 + sunHalo);
 
         gl_FragColor = vec4(col, 1.0);
@@ -353,6 +421,7 @@ export function createGoldenHourSkyDome(sunDir: THREE.Vector3): SkyDomeHandle {
 
   return {
     object: mesh,
+    palette,
     update(cameraPos: THREE.Vector3) {
       mesh.position.copy(cameraPos);
     },
@@ -362,6 +431,291 @@ export function createGoldenHourSkyDome(sunDir: THREE.Vector3): SkyDomeHandle {
       mat.dispose();
     },
   };
+}
+
+/** Backward-compatible wrapper */
+export function createGoldenHourSkyDome(_sunDir: THREE.Vector3): SkyDomeHandle {
+  return createAtmosphericSkyDome('endurance_route');
+}
+
+// ─── Procedural Realistic Terrain, Tire Tread & Concrete PBR Textures ────────
+
+export interface TerrainMaps extends DisposableHandle {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}
+
+/**
+ * Generates tileable grass meadow or red-rock canyon soil albedo + bump + roughness maps.
+ */
+export function createProceduralTerrainMaps(
+  isOffroad: boolean,
+  maxAnisotropy = 4
+): TerrainMaps {
+  const size = 256;
+  const rand = mulberry32(isOffroad ? 0xc4a109 : 0x2e7d32);
+
+  const albedoCv = document.createElement('canvas');
+  albedoCv.width = size;
+  albedoCv.height = size;
+  const aCtx = albedoCv.getContext('2d');
+
+  const bumpCv = document.createElement('canvas');
+  bumpCv.width = size;
+  bumpCv.height = size;
+  const bCtx = bumpCv.getContext('2d');
+
+  const roughCv = document.createElement('canvas');
+  roughCv.width = size;
+  roughCv.height = size;
+  const rCtx = roughCv.getContext('2d');
+
+  if (aCtx && bCtx && rCtx) {
+    aCtx.fillStyle = isOffroad ? '#9e6238' : '#3d7033';
+    aCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+    rCtx.fillStyle = '#e0e0e0';
+    rCtx.fillRect(0, 0, size, size);
+
+    // Broad organic patches (meadow clover/shadow variation or canyon sandstone bands)
+    for (let i = 0; i < 160; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 10 + rand() * 34;
+      if (isOffroad) {
+        const palettes = ['#8a512a', '#b07246', '#7a4726', '#c28a5c'];
+        aCtx.fillStyle = palettes[Math.floor(rand() * palettes.length)];
+      } else {
+        const palettes = ['#2f5e27', '#497d3b', '#36682e', '#568c42', '#3c6b2f'];
+        aCtx.fillStyle = palettes[Math.floor(rand() * palettes.length)];
+      }
+      aCtx.globalAlpha = 0.28 + rand() * 0.25;
+      aCtx.beginPath();
+      aCtx.arc(x, y, r, 0, Math.PI * 2);
+      aCtx.fill();
+
+      const bv = Math.round(90 + rand() * 85);
+      bCtx.fillStyle = `rgba(${bv},${bv},${bv},0.25)`;
+      bCtx.beginPath();
+      bCtx.arc(x, y, r * 0.7, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+
+    // Fine grass blades / pebbles micro-detail
+    aCtx.globalAlpha = 0.45;
+    for (let i = 0; i < 1400; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      if (isOffroad) {
+        const v = Math.round(115 + rand() * 75);
+        aCtx.fillStyle = `rgb(${v},${Math.round(v * 0.65)},${Math.round(v * 0.42)})`;
+        aCtx.fillRect(x, y, 2, 2);
+      } else {
+        aCtx.fillStyle = rand() > 0.4 ? '#5a9440' : '#264d21';
+        aCtx.fillRect(x, y, 1.5, 4);
+      }
+      const bv = Math.round(60 + rand() * 140);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x, y, 2, 2);
+    }
+    aCtx.globalAlpha = 1.0;
+  }
+
+  const wrapTex = (cv: HTMLCanvasElement, isColor = false): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(140, 140);
+    tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const map = wrapTex(albedoCv, true);
+  const bumpMap = wrapTex(bumpCv, false);
+  const roughnessMap = wrapTex(roughCv, false);
+
+  return {
+    map,
+    bumpMap,
+    roughnessMap,
+    dispose() {
+      map.dispose();
+      bumpMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
+
+/**
+ * Generates a realistic chevron rubber tire tread bump texture.
+ */
+export function createTireTreadTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 128;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#404040';
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.strokeStyle = '#e5e5e5';
+    ctx.lineWidth = 4;
+    for (let y = -16; y < 144; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(4, y + 8);
+      ctx.lineTo(32, y);
+      ctx.lineTo(60, y + 8);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 22);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates weathered architectural concrete grain bump map for viaduct piers & grandstands.
+ */
+export function createConcreteBumpTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    const rand = mulberry32(0xc0c4e7);
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.round(110 + (rand() * 2 - 1) * 32);
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    // Subtle formwork seam lines
+    ctx.strokeStyle = 'rgba(65,65,65,0.45)';
+    ctx.lineWidth = 1;
+    for (let y = 32; y < size; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Builds a seamless 360° displaced rugged mountain peak using periodic angular ridge harmonics
+ * and altitude-based rock/forest/snow (or canyon sandstone strata) vertex colors.
+ */
+export function createRuggedMountainMesh(
+  radius: number,
+  height: number,
+  seed: number,
+  isOffroad: boolean
+): THREE.Mesh {
+  const geo = new THREE.ConeGeometry(radius, height, 36, 16, true);
+  const posAttr = geo.attributes.position;
+  const count = posAttr.count;
+  const rand = mulberry32(seed);
+
+  const p1 = rand() * Math.PI * 2;
+  const p2 = rand() * Math.PI * 2;
+  const p3 = rand() * Math.PI * 2;
+  const p4 = rand() * Math.PI * 2;
+
+  const ridgeVals = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const x = posAttr.getX(i);
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i);
+
+    const normY = THREE.MathUtils.clamp((y + height * 0.5) / height, 0, 1);
+    const r = Math.hypot(x, z);
+    const theta = Math.atan2(z, x);
+
+    // Periodic integer angular harmonics -> guaranteed 100% seamless around 360°!
+    const h1 = 1 - Math.abs(Math.sin(3 * theta + p1 + normY * 1.4));
+    const h2 = 1 - Math.abs(Math.sin(5 * theta + p2 - normY * 2.2));
+    const h3 = 1 - Math.abs(Math.sin(9 * theta + p3 + normY * 3.8));
+    const h4 = 1 - Math.abs(Math.sin(13 * theta + p4 - normY * 5.0));
+    const ridge = h1 * 0.45 + h2 * 0.28 + h3 * 0.17 + h4 * 0.10;
+    ridgeVals[i] = ridge;
+
+    // Preserve grounded base and crisp peak; carve deep gullies along mid-slopes
+    const slopeEnv = Math.sin(normY * Math.PI);
+    const radialScale = 1 + (ridge - 0.52) * 0.58 * slopeEnv;
+    const yWarp = (ridge - 0.5) * height * 0.08 * slopeEnv;
+
+    if (r > 0.001) {
+      posAttr.setXYZ(i, x * radialScale, y + yWarp, z * radialScale);
+    }
+  }
+
+  geo.computeVertexNormals();
+
+  const colors = new Float32Array(count * 3);
+  const c = new THREE.Color();
+
+  for (let i = 0; i < count; i++) {
+    const y = posAttr.getY(i);
+    const normY = THREE.MathUtils.clamp((y + height * 0.5) / height, 0, 1);
+    const ridge = ridgeVals[i];
+
+    if (isOffroad) {
+      // Sunlit Red-Rock Canyon strata
+      const band = Math.sin(normY * 26 + ridge * 2.5) * 0.05;
+      if (normY < 0.28) {
+        c.setRGB(0.56 + band, 0.34 + band * 0.6, 0.21);
+      } else if (normY < 0.72) {
+        c.setRGB(0.68 + band, 0.37 + band * 0.6, 0.22);
+      } else {
+        c.setRGB(0.84 + band, 0.58 + band * 0.5, 0.36);
+      }
+    } else {
+      // Realistic Alpine: deep pine foothills -> slate granite cliffs -> snowline summit
+      const snowLine = 0.70 + (ridge - 0.5) * 0.16;
+      const rockLine = 0.36 + (ridge - 0.5) * 0.14;
+      if (normY > snowLine) {
+        c.setRGB(0.92, 0.95, 0.98);
+      } else if (normY > rockLine) {
+        const rockShade = 0.34 + ridge * 0.16;
+        c.setRGB(rockShade, rockShade * 1.03, rockShade * 1.08);
+      } else {
+        const forestShade = 0.16 + ridge * 0.10;
+        c.setRGB(forestShade * 0.72, forestShade * 1.65, forestShade * 0.82);
+      }
+    }
+
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  return mesh;
 }
 
 // ─── Shared Radial Glow Texture & Fake Glow Sprite Helper ────────────────────

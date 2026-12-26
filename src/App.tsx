@@ -79,12 +79,12 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none overflow-x-hidden">
+    <div className="min-h-dvh-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none overflow-x-hidden">
       {/* Global Header (hidden on splash) */}
       <GameHeader onOpenSceneDrawer={() => setIsDrawerOpen(true)} />
 
       {/* Main Active Scene */}
-      <main className="flex-1 flex flex-col">{renderScene()}</main>
+      <main className="flex-1 flex flex-col min-w-0 safe-x">{renderScene()}</main>
 
       {/* 15-Scene Switcher Drawer */}
       <SceneNavigationDrawer isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />

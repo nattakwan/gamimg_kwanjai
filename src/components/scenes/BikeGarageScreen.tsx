@@ -135,7 +135,7 @@ const GARAGE_PACKS: GaragePack[] = [
 ];
 
 export const BikeGarageScreen: React.FC = () => {
-  const { state, goToScene, updateBikeSetup, updateBatteryPack } = useGameState();
+  const { state, goToScene, updateBikeSetup, updateBatteryPack, updateCharacter } = useGameState();
 
   // Selected Motor: 6V, 12V, 24V
   const [selectedMotorId, setSelectedMotorId] = useState<string>(() => {

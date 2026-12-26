@@ -28,8 +28,12 @@ import {
   BatteryCharging,
 } from 'lucide-react';
 import { useGameState } from '../../context/GameStateContext';
+import { getTrackEngineeringHint } from '../../engine/raceDiagnosis';
+import { getGlbCharacterId } from '../character/emberStanding';
+import { getTrackBotProfiles } from '../../engine/trackBotProfiles';
 import { AvatarRenderer } from '../common/AvatarRenderer';
 import { VoltDialog } from '../common/VoltDialog';
+import { TrackMap25D } from '../race/TrackMap25D';
 
 const playTone = (freq: number, type: OscillatorType = 'sine', duration: number = 0.15) => {
   try {
@@ -166,9 +170,10 @@ const AI_RACERS: AIRacer[] = [
 ];
 
 export const RacePrepScreen: React.FC = () => {
-  const { state, goToScene, updateRaceData } = useGameState();
+  const { state, goToScene, updateRaceData, updateCharacter } = useGameState();
 
   const [selectedTrackId, setSelectedTrackId] = useState<'flat_sprint' | 'hill_climb' | 'endurance_route' | 'offroad_downhill'>('flat_sprint');
+  const useEmber = !!state.character.ember;
   const selectedTrack = RACE_TRACKS.find((t) => t.id === selectedTrackId) || RACE_TRACKS[0];
 
   // Installed Pack & Bike Specs
@@ -199,7 +204,7 @@ export const RacePrepScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-sky-50 to-indigo-50/40 text-slate-800 flex flex-col font-sans select-none pb-12">
+    <div className="min-h-dvh-screen bg-gradient-to-br from-slate-100 via-sky-50 to-indigo-50/40 text-slate-800 flex flex-col font-sans select-none pb-12 safe-bottom">
       {/* Top Header */}
       <div className="bg-white/95 border-b border-slate-200/90 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-40">
         <div className="flex items-center gap-3">
@@ -228,28 +233,29 @@ export const RacePrepScreen: React.FC = () => {
             </div>
           </div>
         </div>
-
-        {/* Ready / Start Button */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleStartRace}
-            disabled={!isSetupValid}
-            className={`flex items-center gap-2 px-5 py-2 rounded-xl font-black text-xs md:text-sm shadow-md transition active:scale-95 min-h-[40px] cursor-pointer ${
-              isSetupValid
-                ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:brightness-105 text-white shadow-emerald-500/20'
-                : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
-            }`}
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>พร้อมแข่ง (Enter Race)</span>
-          </button>
-        </div>
       </div>
 
       {/* Main Content Layout */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-7xl mx-auto w-full">
         {/* Left Column: Track Selector & Profile Details (7 Cols) */}
         <div className="lg:col-span-7 flex flex-col gap-4">
+          {/* Non-Spoiling Track Engineering Analysis Hint */}
+          {(() => {
+            const trackHint = getTrackEngineeringHint(selectedTrackId);
+            return (
+              <div className="rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50 to-indigo-50 p-3.5 shadow-sm">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-xs font-black text-sky-900">
+                    📐 ข้อมูลวิศวกรรมสนาม (วิเคราะห์ก่อนเลือกแบตเตอรี่)
+                  </span>
+                  <span className="text-[11px] font-bold text-indigo-700 bg-white/80 px-2 py-0.5 rounded-full border border-indigo-200">
+                    {trackHint.focusTh}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">{trackHint.hintTh}</p>
+              </div>
+            );
+          })()}
           {/* Track Selector Tabs */}
           <div className="bg-white/95 border border-slate-200/90 rounded-3xl p-4 shadow-sm flex flex-col gap-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -293,7 +299,7 @@ export const RacePrepScreen: React.FC = () => {
 
             {/* Active Track Profile Visualization */}
             <div className="bg-slate-50/90 rounded-2xl p-4 border border-slate-200/90 flex flex-col gap-3 mt-1 shadow-inner">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
                     <Milestone className="w-4 h-4 text-amber-600" />
@@ -301,64 +307,27 @@ export const RacePrepScreen: React.FC = () => {
                   </h3>
                   <p className="text-[11px] text-slate-500">{selectedTrack.slopeProfile}</p>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-white border-slate-200 text-slate-700 shadow-sm">
-                  {selectedTrack.elevation}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-white border-slate-200 text-slate-700 shadow-sm">
+                    {selectedTrack.elevation}
+                  </span>
+                  <button
+                    onClick={handleStartRace}
+                    disabled={!isSetupValid}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl font-black text-xs md:text-sm shadow-md transition active:scale-95 min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 cursor-pointer ${
+                      isSetupValid
+                        ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:brightness-105 text-white shadow-emerald-500/25'
+                        : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                    }`}
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>พร้อมแข่ง (Enter Race)</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Graphical Elevation Profile SVG */}
-              <div className="h-28 bg-white rounded-xl border border-slate-200 p-2 relative flex items-center justify-center overflow-hidden shadow-sm">
-                <svg viewBox="0 0 400 100" className="w-full h-full">
-                  {/* Grid Lines */}
-                  <line x1="0" y1="25" x2="400" y2="25" stroke="#f1f5f9" strokeDasharray="3 3" />
-                  <line x1="0" y1="50" x2="400" y2="50" stroke="#f1f5f9" strokeDasharray="3 3" />
-                  <line x1="0" y1="75" x2="400" y2="75" stroke="#f1f5f9" strokeDasharray="3 3" />
-
-                  {/* Profile Path */}
-                  {selectedTrackId === 'flat_sprint' && (
-                    <path
-                      d="M 10 75 L 390 75"
-                      fill="none"
-                      stroke="#10b981"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                  )}
-                  {selectedTrackId === 'hill_climb' && (
-                    <path
-                      d="M 10 80 Q 150 75, 220 40 T 390 20"
-                      fill="none"
-                      stroke="#f59e0b"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                  )}
-                  {selectedTrackId === 'endurance_route' && (
-                    <path
-                      d="M 10 75 Q 80 30, 160 70 T 280 40 T 390 60"
-                      fill="none"
-                      stroke="#8b5cf6"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                  )}
-                  {selectedTrackId === 'offroad_downhill' && (
-                    <path
-                      d="M 10 20 Q 120 25, 200 80 T 390 70"
-                      fill="none"
-                      stroke="#f43f5e"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                  )}
-
-                  {/* Start & Finish Markers */}
-                  <circle cx="20" cy={selectedTrackId === 'offroad_downhill' ? 22 : 75} r="5" fill="#0284c7" />
-                  <text x="30" y={selectedTrackId === 'offroad_downhill' ? 26 : 79} fill="#0284c7" fontSize="9" fontWeight="bold">START</text>
-                  <circle cx="380" cy={selectedTrackId === 'hill_climb' ? 20 : selectedTrackId === 'endurance_route' ? 60 : 70} r="5" fill="#e11d48" />
-                  <text x="340" y={selectedTrackId === 'hill_climb' ? 17 : selectedTrackId === 'endurance_route' ? 57 : 67} fill="#e11d48" fontSize="9" fontWeight="bold">FINISH</text>
-                </svg>
-              </div>
+              {/* 2.5D Isometric Track Map */}
+              <TrackMap25D trackId={selectedTrackId} />
 
               {/* Educational Learning Objective Box */}
               <div className="bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-200/80 flex flex-col gap-1">
@@ -415,34 +384,41 @@ export const RacePrepScreen: React.FC = () => {
                 </div>
               </div>
 
-              {/* Grid Slot #2 to #4: AI Competitors */}
-              {AI_RACERS.map((racer, idx) => (
-                <div
-                  key={racer.id}
-                  className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200 flex items-center gap-3"
-                >
+              {/* Grid Slot #2 to #4: Per-Track Recalculated E-Bike AI Competitors (Shared Single Source of Truth) */}
+              {(() => {
+                const playerGlb = getGlbCharacterId(state.character) ?? 'kwanjai';
+                const bots = getTrackBotProfiles(selectedTrackId, playerGlb);
+                return bots.map((racer, idx) => (
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold shrink-0 shadow-sm border bg-white"
-                    style={{ borderColor: `${racer.bikeColor}60` }}
+                    key={racer.glbId}
+                    className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-200 flex items-center gap-3"
                   >
-                    {racer.avatarIcon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[9px] font-mono bg-slate-200 text-slate-600 px-1.5 py-0.2 rounded-md font-bold">
-                        GRID #{idx + 2}
+                    <img
+                      src={racer.preview}
+                      alt={racer.name}
+                      className="w-10 h-10 rounded-xl object-cover object-top shrink-0 shadow-sm border bg-white"
+                      style={{ borderColor: `${racer.bikeColor}60` }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[9px] font-mono bg-slate-200 text-slate-600 px-1.5 py-0.2 rounded-md font-bold">
+                          GRID #{idx + 2}
+                        </span>
+                        <h4 className="text-xs font-bold text-slate-800 truncate">{racer.name}</h4>
+                        <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-full">
+                          {racer.tierLabelTh}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                        {racer.batterySpecLabel} | มอเตอร์ {racer.motorRatingLabel}
+                      </div>
+                      <span className="text-[10px] text-amber-700 font-mono font-semibold">
+                        ความเร็วสูงสุด: ~{racer.topSpeedKmh} กม./ชม.
                       </span>
-                      <h4 className="text-xs font-bold text-slate-800 truncate">{racer.name}</h4>
                     </div>
-                    <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                      {racer.batteryInfo}
-                    </div>
-                    <span className="text-[10px] text-amber-700 font-mono font-semibold">
-                      ความเร็ว: ~{racer.maxSpeedKmh} กม./ชม.
-                    </span>
                   </div>
-                </div>
-              ))}
+                ));
+              })()}
             </div>
           </div>
 

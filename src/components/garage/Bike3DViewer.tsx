@@ -15,7 +15,10 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RotateCw, Box, CheckCircle2 } from 'lucide-react';
-import { createStudioEnvironment } from '../../racing3d/graphicsEnhancements';
+import {
+  createStudioEnvironment,
+  createTireTreadTexture,
+} from '../../racing3d/graphicsEnhancements';
 
 interface Bike3DViewerProps {
   frameColor: string;
@@ -74,6 +77,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
 
     // 3.5 Procedural Studio IBL Environment for realistic metallic/clearcoat bike reflections
     const envHandle = createStudioEnvironment(renderer, scene, 0.85);
+    const tireTreadTex = createTireTreadTexture();
 
     // 4. Bright Studio Showroom Lighting (Clean Daylight & High Key)
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
@@ -164,19 +168,29 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
     const buildProceduralBike = () => {
       const bikeGroup = new THREE.Group();
 
-      const bikeMat = new THREE.MeshStandardMaterial({
+      const bikeMat = new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(frameColor),
-        roughness: 0.35,
-        metalness: 0.65,
+        roughness: 0.24,
+        metalness: 0.42,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.12,
       });
       const chromeMat = new THREE.MeshStandardMaterial({
         color: 0xe2e8f0,
         roughness: 0.15,
-        metalness: 0.9,
+        metalness: 0.92,
       });
       const darkMat = new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.6,
+        color: 0x18181b,
+        roughness: 0.84,
+        metalness: 0.05,
+        bumpMap: tireTreadTex,
+        bumpScale: 0.014,
+      });
+      const caliperMat = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        roughness: 0.28,
+        metalness: 0.55,
       });
       const goldMat = new THREE.MeshStandardMaterial({
         color: 0xf59e0b,
@@ -248,6 +262,13 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
 
         const discGeo = new THREE.RingGeometry(0.05, 0.11, 24);
         const disc = new THREE.Mesh(discGeo, chromeMat);
+        disc.position.z = 0.055;
+        wheelGroup.add(disc);
+
+        // Anodized Red Hydraulic Brake Caliper
+        const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.045), caliperMat);
+        caliper.position.set(-0.075, 0.06, 0.055);
+        wheelGroup.add(caliper);
         disc.position.z = 0.04;
         wheelGroup.add(disc);
 
@@ -469,6 +490,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
       domEl.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
+      tireTreadTex.dispose();
       envHandle.dispose();
       renderer.dispose();
       scene.clear();

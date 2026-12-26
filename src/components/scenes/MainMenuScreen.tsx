@@ -30,6 +30,7 @@ export const MainMenuScreen: React.FC = () => {
     state,
     goToScene,
     resetAllProgress,
+    updateCharacter,
     toggleSound,
     toggleMusic,
     setTextSize,

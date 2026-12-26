@@ -14,7 +14,17 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { CharacterState } from '../../types/game';
+import { getGlbCharacterId, showGlbCharacter } from './emberStanding';
 import { createStudioEnvironment } from '../../racing3d/graphicsEnhancements';
+import {
+  createAnimeToonGradientMap,
+  addAnimeOutline,
+  createAnimeHeadGeometry,
+  TALESRUNNER_V2_PALETTE,
+  buildMaleBeanieAndHair,
+  buildFemaleWavyHairAndBow,
+  buildOverallStrapsAndBuckles,
+} from '../../racing3d/talesRunnerCharacter';
 
 interface Character3DViewerProps {
   character: CharacterState;
@@ -66,12 +76,12 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
       const aspect = w / h;
       camera.aspect = aspect;
       if (aspect < 0.75) {
-        // Narrow portrait (mobile screens): back up camera so full figure stays completely in view
-        camera.position.set(0, 0.95, 3.15 * (0.75 / aspect));
+        // Narrow portrait (mobile screens): back up camera so full figure & pedestal stay completely in view
+        camera.position.set(0, 0.92, 3.25 * (0.75 / aspect));
       } else {
-        camera.position.set(0, 0.95, 3.15);
+        camera.position.set(0, 0.92, 3.25);
       }
-      camera.lookAt(0, 0.88, 0);
+      camera.lookAt(0, 0.70, 0);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
@@ -85,8 +95,9 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
     renderer.toneMappingExposure = 1.18;
     container.appendChild(renderer.domElement);
 
-    // 3.5 Procedural Studio IBL Environment for crisp goggles, hair & outfit sheen
+    // 3.5 Procedural Studio IBL Environment & Single-Owner TalesRunner Toon Ramp
     const envHandle = createStudioEnvironment(renderer, scene, 0.65);
+    const toonGradientMap = createAnimeToonGradientMap();
 
     updateCameraFraming(width, height);
 
@@ -169,45 +180,32 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
     const hasTablet = character.hasTablet || isTechGirl || outfitType === 'tech_hoodie';
     const hasPetHamster = character.hasPetHamster || isProfessor;
 
-    // Helper materials
-    const skinColor = new THREE.Color(
-      character.skinTone || (isProfessor ? '#fed7aa' : isGirl ? '#ffedd5' : '#fed7aa')
-    );
-    const skinMat = new THREE.MeshStandardMaterial({
+    // TalesRunner V2 (~5.5-head slender) Reference Palette
+    const pal = isGirl ? TALESRUNNER_V2_PALETTE.female : TALESRUNNER_V2_PALETTE.male;
+    const skinColor = new THREE.Color(isGirl ? pal.skin : pal.skin);
+    const skinMat = new THREE.MeshToonMaterial({
       color: skinColor,
-      roughness: 0.52,
-      metalness: 0.05,
+      gradientMap: toonGradientMap,
     });
 
-    // Hair color (Professor default white/gray, Tech Girl auburn/copper, Adventurer brown)
-    let hairHex = character.hairColor;
-    if (!hairHex) {
-      hairHex = isProfessor ? '#e2e8f0' : isGirl ? '#b45309' : '#78350f';
-    }
-    const hairColor = new THREE.Color(hairHex);
-    const hairMat = new THREE.MeshStandardMaterial({
+    // Hair color
+    const hairColor = new THREE.Color(isGirl ? TALESRUNNER_V2_PALETTE.female.hairBase : TALESRUNNER_V2_PALETTE.male.hairDark);
+    const hairMat = new THREE.MeshToonMaterial({
       color: hairColor,
-      roughness: 0.48,
-      metalness: 0.08,
+      gradientMap: toonGradientMap,
     });
 
-    // Outfit primary color
-    let mainOutfitHex = character.outfitColor || '#f8fafc';
-    if (isTechGirl) {
-      mainOutfitHex = character.outfitColor && character.outfitColor !== '#f8fafc' ? character.outfitColor : '#0284c7';
-    } else if (isProfessor) {
-      mainOutfitHex = character.outfitColor && character.outfitColor !== '#f8fafc' ? character.outfitColor : '#a8a29e';
-    }
-    const outfitColor = new THREE.Color(mainOutfitHex);
-    const outfitMat = new THREE.MeshStandardMaterial({
+    // Outfit primary color (Female: golden-yellow top, Male: white shirt)
+    const outfitColor = new THREE.Color(isGirl ? TALESRUNNER_V2_PALETTE.female.topYellow : TALESRUNNER_V2_PALETTE.male.shirt);
+    const outfitMat = new THREE.MeshToonMaterial({
       color: outfitColor,
-      roughness: 0.65,
+      gradientMap: toonGradientMap,
     });
 
-    const pantsColor = new THREE.Color(isTechGirl ? '#1e293b' : isProfessor ? '#57534e' : '#387478');
-    const pantsMat = new THREE.MeshStandardMaterial({
+    const pantsColor = new THREE.Color(isGirl ? TALESRUNNER_V2_PALETTE.female.pinafore : TALESRUNNER_V2_PALETTE.male.jeans);
+    const pantsMat = new THREE.MeshToonMaterial({
       color: pantsColor,
-      roughness: 0.7,
+      gradientMap: toonGradientMap,
     });
 
     const leatherMat = new THREE.MeshStandardMaterial({
@@ -234,13 +232,35 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
     const eyePupilMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
     const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-    // ── Head ──
-    const headGeo = new THREE.SphereGeometry(0.24, 24, 24);
-    headGeo.scale(1, 1.15, 1.05);
+    // ── TalesRunner V2 (~5.5-head slender) Sculpted Head ──
+    const headGeo = createAnimeHeadGeometry(0.228);
     const head = new THREE.Mesh(headGeo, skinMat);
     head.position.y = 1.48;
     head.castShadow = true;
+    addAnimeOutline(head, 1.028);
     characterGroup.add(head);
+
+    // Attach V2 Reference Hair & Headwear (Female: wavy brown hair + black bow, Male: white beanie + dark-blue swept hair)
+    const v2Headwear = isGirl
+      ? buildFemaleWavyHairAndBow(toonGradientMap, 1.12)
+      : buildMaleBeanieAndHair(toonGradientMap, 1.12);
+    v2Headwear.position.set(0, 1.48, 0);
+    characterGroup.add(v2Headwear);
+
+    // Warm Rosy Cheek Blush Ovals (Pixar / Nintendo Cute Look)
+    const blushMat = new THREE.MeshBasicMaterial({
+      color: 0xff85a1,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    [-1, 1].forEach((side) => {
+      const blush = new THREE.Mesh(new THREE.CircleGeometry(0.055, 16), blushMat);
+      blush.scale.set(1.25, 0.82, 1);
+      blush.position.set(side * 0.165, 1.44, 0.205);
+      blush.rotation.y = side * 0.62;
+      characterGroup.add(blush);
+    });
 
     // Neck
     const neckGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.16, 16);
@@ -261,13 +281,22 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
     // ── Stylized Expressive Eyes ──
     [-1, 1].forEach((side) => {
       const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(side * 0.085, 1.51, 0.21);
+      eyeGroup.position.set(side * 0.085, 1.51, 0.242);
 
-      // Eye white (Pixar/Disney cartoon scale)
+      // Eye white (TalesRunner tall oval anime scale)
       const scleraGeo = new THREE.SphereGeometry(0.046, 16, 16);
-      scleraGeo.scale(1.15, 1.05, 0.4);
+      scleraGeo.scale(1.0, 1.25, 0.42);
       const sclera = new THREE.Mesh(scleraGeo, eyeWhiteMat);
       eyeGroup.add(sclera);
+
+      // Curved dark anime upper eyelash arc
+      const lash = new THREE.Mesh(
+        new THREE.TorusGeometry(0.048, 0.007, 6, 12, Math.PI * 0.85),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      lash.position.set(0, 0.015, 0.019);
+      lash.rotation.z = Math.PI * 0.075;
+      eyeGroup.add(lash);
 
       // Iris
       const irisGeo = new THREE.CircleGeometry(0.030, 16);
@@ -302,27 +331,70 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
         roughness: 0.5,
       });
       const brow = new THREE.Mesh(browGeo, browMat);
-      brow.position.set(side * 0.088, 1.58, 0.23);
+      brow.position.set(side * 0.088, 1.585, 0.246);
       brow.rotation.z = side * -0.12;
       brow.rotation.y = side * 0.08;
       characterGroup.add(brow);
     });
 
-    // Nose
-    const noseGeo = new THREE.ConeGeometry(0.026, 0.05, 8);
-    noseGeo.scale(1, 1, 0.8);
+    // Cute Rounded Button Nose
+    const noseGeo = new THREE.SphereGeometry(0.028, 12, 10);
+    noseGeo.scale(1.1, 0.88, 0.9);
     const nose = new THREE.Mesh(noseGeo, skinMat);
-    nose.position.set(0, 1.45, 0.25);
-    nose.rotation.x = -Math.PI / 2 + 0.2;
+    nose.position.set(0, 1.45, 0.265);
     characterGroup.add(nose);
+
+    // Clean V2 Outfit Overlays (no scarf or wings by default to match reference image)
+    const overallOverlay = buildOverallStrapsAndBuckles(
+      isGirl ? TALESRUNNER_V2_PALETTE.female.pinafore : TALESRUNNER_V2_PALETTE.male.overalls,
+      TALESRUNNER_V2_PALETTE.male.buckle,
+      toonGradientMap,
+      1.25
+    );
+    overallOverlay.position.set(0, 0.72, 0.02);
+    characterGroup.add(overallOverlay);
+
+    if (isGirl) {
+      // Black choker around neck
+      const choker = new THREE.Mesh(
+        new THREE.TorusGeometry(0.105, 0.014, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0x111111 })
+      );
+      choker.rotation.x = Math.PI / 2;
+      choker.position.set(0, 1.24, 0);
+      characterGroup.add(choker);
+
+      // Triangle silver pendant
+      const pendant = new THREE.Mesh(
+        new THREE.ConeGeometry(0.022, 0.032, 3),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 })
+      );
+      pendant.position.set(0, 1.21, 0.108);
+      characterGroup.add(pendant);
+    } else {
+      // Dark shoulder yoke accent on male white shirt
+      const yoke = new THREE.Mesh(
+        new THREE.BoxGeometry(0.39, 0.11, 0.25),
+        new THREE.MeshToonMaterial({ color: TALESRUNNER_V2_PALETTE.male.yoke, gradientMap: toonGradientMap })
+      );
+      yoke.position.set(0, 1.15, 0.0);
+      characterGroup.add(yoke);
+    }
+
+    const miniPackLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.024, 0.018),
+      new THREE.MeshBasicMaterial({ color: 0x34d399 })
+    );
+    miniPackLed.position.set(0, 0.99, -0.275);
+    characterGroup.add(miniPackLed);
 
     // Smile Mouth
     const mouthGeo = new THREE.TorusGeometry(0.04, 0.009, 8, 16, Math.PI * 0.7);
     const mouthMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
     const mouth = new THREE.Mesh(mouthGeo, mouthMat);
-    mouth.position.set(0, 1.38, 0.22);
+    mouth.position.set(0, 1.38, 0.252);
     mouth.rotation.x = 0.2;
-    mouth.rotation.z = Math.PI * 0.15;
+    mouth.rotation.z = Math.PI * 1.15;
     characterGroup.add(mouth);
 
     // ── Bushy Walrus Mustache (For Professor / Style 5) ──
@@ -1023,6 +1095,8 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
     window.addEventListener('touchend', onPointerUp);
 
     // 8. Animation & Render Loop
+    const glbId = getGlbCharacterId(character);
+    const removeEmber = glbId ? showGlbCharacter(characterGroup, glbId) : undefined;
     const clock = new THREE.Clock();
 
     const animate = () => {
@@ -1037,6 +1111,7 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
       const breath = Math.sin(elapsedTime * 2.2) * 0.006;
       chest.scale.set(1 + breath, 1 + breath, 1 + breath * 1.5);
       head.position.y = 1.48 + breath * 0.5;
+      v2Headwear.position.y = 1.48 + breath * 0.5;
 
       renderer.render(scene, camera);
       animFrameRef.current = requestAnimationFrame(animate);
@@ -1056,6 +1131,7 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
 
     // 10. Cleanup
     return () => {
+      removeEmber?.();
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       window.removeEventListener('resize', handleResize);
       container.removeEventListener('mousedown', onPointerDown);
@@ -1076,6 +1152,7 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
         }
       });
 
+      toonGradientMap.dispose();
       envHandle.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement) {
@@ -1086,36 +1163,11 @@ export const Character3DViewer: React.FC<Character3DViewerProps> = ({
 
   return (
     <div className={`relative w-full h-full flex flex-col items-center justify-center select-none ${className}`}>
-      {/* 3D WebGL Canvas Container — Tooltip removed to prevent pop-up overlap on steppers */}
+      {/* 3D WebGL Canvas Container */}
       <div
         ref={containerRef}
         className="w-full h-full min-h-[300px] cursor-grab active:cursor-grabbing flex items-center justify-center touch-none"
       />
-
-      {/* Subtle Rotation Controls at Bottom Right Corner (Never obscuring feet/pedestal) */}
-      <div className="absolute bottom-2 right-2 flex items-center gap-1 pointer-events-auto z-10">
-        <button
-          type="button"
-          onClick={handleRotateLeft}
-          className="w-7 h-7 rounded-lg bg-white/80 hover:bg-white text-slate-700 shadow-sm flex items-center justify-center transition-all cursor-pointer backdrop-blur-md border border-slate-200 active:scale-90"
-          title="หมุนซ้าย"
-        >
-          <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-            <path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleRotateRight}
-          className="w-7 h-7 rounded-lg bg-white/80 hover:bg-white text-slate-700 shadow-sm flex items-center justify-center transition-all cursor-pointer backdrop-blur-md border border-slate-200 active:scale-90"
-          title="หมุนขวา"
-        >
-          <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-            <path d="M11.5 8c2.65 0 5.05 1 6.9 2.6L22 7v9h-9l3.62-3.62c-1.39-1.16-3.16-1.88-5.12-1.88-3.54 0-6.55 2.31-7.6 5.5l-2.37-.78C2.92 11.03 6.85 8 11.5 8z" />
-          </svg>
-        </button>
-      </div>
     </div>
   );
 };

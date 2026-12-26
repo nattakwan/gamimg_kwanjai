@@ -46,19 +46,19 @@ export const GameHeader: React.FC<GameHeaderProps> = ({ onOpenSceneDrawer }) => 
 
   return (
     <header
-      className={`sticky top-0 z-40 backdrop-blur-md border-b px-3 py-2 sm:px-6 sm:py-2.5 transition-colors ${
+      className={`sticky top-0 z-40 backdrop-blur-md border-b px-2.5 py-2 sm:px-6 sm:py-2.5 safe-top safe-x landscape-slim-header transition-colors ${
         isLightScene
           ? 'bg-white/90 border-slate-200/90 text-slate-800 shadow-sm'
           : 'bg-slate-900/90 border-slate-800 text-slate-100 shadow-lg'
       }`}
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-1.5 sm:gap-4 min-w-0">
         {/* Navigation Controls & Title */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           {!isHome && (
             <button
               onClick={goBack}
-              className={`p-1.5 sm:p-2 rounded-xl border transition-colors flex items-center gap-1 text-xs font-semibold cursor-pointer ${
+              className={`min-h-[40px] min-w-[40px] px-2 sm:px-2.5 rounded-xl border transition-colors flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer shrink-0 ${
                 isLightScene
                   ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                   : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
@@ -72,21 +72,21 @@ export const GameHeader: React.FC<GameHeaderProps> = ({ onOpenSceneDrawer }) => 
 
           <button
             onClick={() => goToScene('main_menu')}
-            className="flex items-center gap-2 text-left group cursor-pointer"
+            className="flex items-center gap-2 text-left group cursor-pointer min-w-0"
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-bold shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-bold shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform shrink-0">
               <Zap className="w-5 h-5 fill-slate-950 text-slate-950" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div
-                className={`text-xs sm:text-sm font-extrabold tracking-tight flex items-center gap-1 leading-tight ${
+                className={`text-xs sm:text-sm font-extrabold tracking-tight flex items-center gap-1 leading-tight truncate ${
                   isLightScene ? 'text-slate-900' : 'text-white'
                 }`}
               >
-                <span>สถาบันนักซิ่งพลังไฟฟ้า</span>
+                <span className="truncate">สถาบันนักซิ่งพลังไฟฟ้า</span>
               </div>
               <div
-                className={`text-[10px] font-bold truncate max-w-[150px] sm:max-w-xs ${
+                className={`text-[10px] font-bold truncate max-w-[130px] sm:max-w-xs landscape-hide ${
                   isLightScene ? 'text-sky-700' : 'text-amber-400'
                 }`}
               >
@@ -97,7 +97,7 @@ export const GameHeader: React.FC<GameHeaderProps> = ({ onOpenSceneDrawer }) => 
         </div>
 
         {/* Right side controls: BGM, Sound, Scene Navigator Drawer, Cadet chip */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Music BGM toggle */}
           <button
             onClick={toggleMusic}

@@ -9,3 +9,5 @@ coverage/
 .antigravity_chat_sync/
 Model_bike3d/
 public/assets/models/
+docs/FULL_CHAT_TRANSCRIPT.*
+

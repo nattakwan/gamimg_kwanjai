@@ -1,39 +1,47 @@
 {
   "models": [
     {
-      "title": "DeepSeek V4 Pro",
+      "title": "DeepSeek V4 Pro (Thinking High)",
       "provider": "openai",
       "model": "deepseek-v4-pro",
       "apiBase": "https://api.deepseek.com/v1",
-      "apiKey": "${DEEPSEEK_API_KEY}"
+      "apiKey": "${DEEPSEEK_API_KEY}",
+      "completionOptions": {
+        "reasoning": true
+      },
+      "requestOptions": {
+        "extraBodyProperties": {
+          "thinking": {
+            "type": "enabled"
+          },
+          "reasoning_effort": "high"
+        }
+      }
     },
     {
-      "title": "DeepSeek Flash",
+      "title": "DeepSeek V4.1 Flash (Medium)",
       "provider": "openai",
-      "model": "deepseek-flash",
+      "model": "deepseek-v4.1-flash",
       "apiBase": "https://api.deepseek.com/v1",
-      "apiKey": "${DEEPSEEK_API_KEY}"
-    },
-    {
-      "title": "Gemini 3.8 Flash",
-      "provider": "gemini",
-      "model": "gemini-3.8-flash",
-      "apiKey": "${GEMINI_API_KEY}"
-    },
-    {
-      "title": "DeepSeek Reasoner (R1)",
-      "provider": "openai",
-      "model": "deepseek-reasoner",
-      "apiBase": "https://api.deepseek.com/v1",
-      "apiKey": "${DEEPSEEK_API_KEY}"
+      "apiKey": "${DEEPSEEK_API_KEY}",
+      "requestOptions": {
+        "extraBodyProperties": {
+          "reasoning_effort": "medium"
+        }
+      }
     }
   ],
   "tabAutocompleteModel": {
-    "title": "DeepSeek Flash",
+    "title": "DeepSeek V4.1 Flash (Medium)",
     "provider": "openai",
-    "model": "deepseek-flash",
+    "model": "deepseek-v4.1-flash",
     "apiBase": "https://api.deepseek.com/v1",
-    "apiKey": "${DEEPSEEK_API_KEY}"
+    "apiKey": "${DEEPSEEK_API_KEY}",
+    "requestOptions": {
+      "extraBodyProperties": {
+        "reasoning_effort": "medium"
+      }
+    }
   }
 }
 

@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @layer base {
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     background-color: #020617;
     color: #f8fafc;
@@ -9,6 +15,76 @@
 
   h1, h2, h3, h4, .font-mono-tech {
     font-family: 'Chakra Petch', sans-serif;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* ============================================================
+   Mobile-First Portrait & Landscape Utilities (Codex + DeepSeek)
+   ============================================================ */
+
+.min-h-dvh-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.h-dvh-screen {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.safe-all {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.touch-canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Compact Mobile Landscape (Smartphones held sideways: max-height <= 520px) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .landscape-slim-header {
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0.25rem !important;
+  }
+
+  .landscape-hide {
+    display: none !important;
+  }
+
+  .landscape-canvas-tall {
+    height: calc(100dvh - 54px) !important;
+    min-height: 220px !important;
+  }
+
+  .landscape-hud-compact {
+    transform: scale(0.9);
+    transform-origin: top center;
   }
 }
 

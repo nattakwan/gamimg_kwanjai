@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getGlbCharacterId } from '../character/emberStanding';
+import { getTrackBotProfiles } from '../../engine/trackBotProfiles';
 import {
   Zap,
   Gauge,
@@ -162,7 +164,9 @@ interface AIRiderState {
 }
 
 export const RacingScreen: React.FC = () => {
-  const { state, goToScene, updateRaceData, completeMission } = useGameState();
+  const { state, goToScene, updateRaceData, completeMission, updateCharacter } = useGameState();
+  // Keep the running simulation stable when changing appearance during a pause.
+  const raceCharacter = useRef(state.character).current;
 
   // Track setup determined in RacePrepScreen
   const trackId = state.raceData?.selectedTrackId || 'flat_sprint';
@@ -237,6 +241,9 @@ export const RacingScreen: React.FC = () => {
 
   // Game flow states
   const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [ember, setEmber] = useState(false);
+  const [loadingRider, setLoadingRider] = useState(false);
+  const [riderError, setRiderError] = useState(false);
   const [raceFinished, setRaceFinished] = useState<boolean>(false);
   const [raceTimeSeconds, setRaceTimeSeconds] = useState<number>(0);
   const [playerRank, setPlayerRank] = useState<number>(2);
@@ -637,6 +644,10 @@ export const RacingScreen: React.FC = () => {
       totalLaps
     );
     renderer3dRef.current = renderer;
+    setEmber(false);
+    setLoadingRider(false);
+    setRiderError(false);
+    let applyAllGlbRacers = true;
 
     let animId: number;
     let lastTick = performance.now();
@@ -763,9 +774,25 @@ export const RacingScreen: React.FC = () => {
 
           const speedFactor = Math.max(sim.playerSpeedMps, 2.0);
           const maxThrust = chosenMotorVoltage === 24 ? 125 : chosenMotorVoltage === 12 ? 85 : 55;
-          motorThrustForceN = Math.min(maxThrust, (motorPower * 0.88) / speedFactor) * voltageMatchRatio;
+          // DeepSeek V4 Pro: Steep-slope undervoltage torque penalty (slope >= 10% & V < 85% rated)
+          let slopeTorqueMult = 1.0;
+          if (currentSlope >= 10 && nominalPackV < chosenMotorVoltage * 0.85) {
+            const deficit = 1 - nominalPackV / (chosenMotorVoltage * 0.85);
+            slopeTorqueMult = 1.0 - 0.6 * Math.min(deficit * 2.0, 1.0);
+          }
+          motorThrustForceN =
+            Math.min(maxThrust, (motorPower * 0.88) / speedFactor) * voltageMatchRatio * slopeTorqueMult;
 
-          const drainMultiplier = chosenMotorVoltage === 24 ? 4.8 : 4.2;
+          // DeepSeek V4 Pro + Codex: Real electrical drain so 1P (1000mAh) genuinely depletes on long/steep tracks
+          const is24V = chosenMotorVoltage === 24;
+          const drainMultiplier =
+            trackId === 'endurance_route'
+              ? is24V ? 14.0 : 12.0
+              : trackId === 'hill_climb'
+              ? is24V ? 11.0 : 9.0
+              : trackId === 'offroad_downhill'
+              ? is24V ? 4.5 : 3.8
+              : is24V ? 7.5 : 6.2;
           const drainMah = (motorCurrent * 1000 * dt * drainMultiplier) / 3600;
           sim.batteryRemainingMah = Math.max(0, sim.batteryRemainingMah - drainMah);
         } else if (sim.isMotorAssistActive && !hasBatteryJuice) {
@@ -881,8 +908,11 @@ export const RacingScreen: React.FC = () => {
           }
         }
 
-        // ----------------- AI OPPONENTS PHYSICS -----------------
-        sim.aiRiders = sim.aiRiders.map((ai) => {
+        // ----------------- AI OPPONENTS PHYSICS (Per-Track Single Source of Truth) -----------------
+        const playerGlbForTrack = getGlbCharacterId(state.character) ?? 'kwanjai';
+        const trackBots = getTrackBotProfiles(trackId, playerGlbForTrack);
+
+        sim.aiRiders = sim.aiRiders.map((ai, aiIdx) => {
           if (ai.isFinished) return ai;
 
           const aiSlope = getTrackSlopePercent(ai.z);
@@ -891,24 +921,10 @@ export const RacingScreen: React.FC = () => {
           const aiDrag = 0.5 * 1.225 * 0.36 * Math.pow(ai.speedMps, 2);
           const aiRoll = 0.004 * 82 * gravity;
 
-          let aiTotalForwardWatts = 220;
-          if (ai.strategy === 'sprint_burst') {
-            if (ai.z < totalTrackLength * 0.32) {
-              aiTotalForwardWatts = 340;
-            } else if (ai.z < totalTrackLength * 0.65) {
-              aiTotalForwardWatts = 230;
-            } else {
-              aiTotalForwardWatts = 195;
-            }
-            if (aiSlope > 4) aiTotalForwardWatts = Math.max(210, aiTotalForwardWatts);
-          } else if (ai.strategy === 'steady_pacing') {
-            aiTotalForwardWatts = aiSlope > 4 ? 310 : 270;
-          } else if (ai.strategy === 'hill_power') {
-            aiTotalForwardWatts = aiSlope > 4 ? 350 : 230;
-          }
-
-          const cap = aiSlope > 4 ? 185 : 95;
-          const minSpeedForThrust = aiSlope > 4 ? 1.0 : 2.4;
+          const botSpec = trackBots[aiIdx] ?? trackBots[0];
+          const aiTotalForwardWatts = aiSlope > 4 ? botSpec.climbWatts : botSpec.flatWatts;
+          const cap = aiSlope > 4 ? botSpec.climbCapN : botSpec.flatCapN;
+          const minSpeedForThrust = aiSlope > 4 ? 1.0 : 2.2;
           const aiThrustForce = Math.min(cap, aiTotalForwardWatts / Math.max(ai.speedMps, minSpeedForThrust));
           const aiNetForce = aiThrustForce - aiDrag - aiRoll - aiSlopeForce;
           const aiAccel = aiNetForce / 82;
@@ -1089,6 +1105,17 @@ export const RacingScreen: React.FC = () => {
           })),
         ];
         renderer3dRef.current.update(racerUpdates, dt);
+        if (applyAllGlbRacers) {
+          applyAllGlbRacers = false;
+          const ALL_GLB: Array<'kwanjai' | 'bigbo' | 'alis' | 'ember'> = ['kwanjai', 'bigbo', 'alis', 'ember'];
+          const playerVariant = getGlbCharacterId(state.character) ?? 'kwanjai';
+          const botVariants = ALL_GLB.filter((v) => v !== playerVariant);
+          renderer.setRacerGlb('player', playerVariant).catch(() => {});
+          sim.aiRiders.forEach((ai, idx) => {
+            const v = botVariants[idx];
+            if (v) renderer.setRacerGlb(ai.id, v).catch(() => {});
+          });
+        }
 
         // Zero-React-rerender Boost & High-Speed Edge Vignette (pure CSS opacity update)
         if (boostVignetteRef.current) {
@@ -1132,7 +1159,7 @@ export const RacingScreen: React.FC = () => {
       renderer.dispose();
       renderer3dRef.current = null;
     };
-  }, [trackId, totalTrackLength, totalLaps, nominalPackV, chosenMotorVoltage, totalCapacityMah, internalResistance, isHillClimb, getTrackSlopePercent, bikeColor, state.character]);
+  }, [trackId, totalTrackLength, totalLaps, nominalPackV, chosenMotorVoltage, totalCapacityMah, internalResistance, isHillClimb, getTrackSlopePercent, bikeColor, raceCharacter]);
 
   // Complete and transition to Race Results with real 4-racer finish order
   const handleProceedToResults = () => {
@@ -1258,9 +1285,9 @@ export const RacingScreen: React.FC = () => {
   const currentLap = Math.min(totalLaps, Math.floor(playerZ / lapLength) + 1);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col font-sans select-none overflow-hidden">
+    <div className="h-dvh-screen bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col font-sans select-none overflow-hidden touch-canvas">
       {/* Top Telemetry HUD */}
-      <div className="bg-slate-900/95 border-b border-indigo-500/40 backdrop-blur-md px-3 md:px-5 py-2 flex items-center justify-between gap-2 md:gap-4 sticky top-0 z-40 shadow-xl">
+      <div className="bg-slate-900/95 border-b border-indigo-500/40 backdrop-blur-md px-2.5 md:px-5 py-1.5 sm:py-2 landscape-slim-header flex flex-wrap items-center justify-between gap-1.5 md:gap-4 sticky top-0 z-40 shadow-xl">
         {/* Left: Rank & Lap / Slope */}
         <div className="flex items-center gap-2 md:gap-3">
           {/* Pause / Resume Button */}
@@ -1507,12 +1534,13 @@ export const RacingScreen: React.FC = () => {
         </div>
 
         {/* Touch Controls Cockpit (Pedal, Motor Assist, Brake, Left, Right) */}
-        <div className="relative z-30 bg-slate-950/95 border-t border-slate-800 p-3 md:p-4 grid grid-cols-12 gap-2 md:gap-4 items-center">
+        <div className="relative z-30 bg-slate-950/95 border-t border-slate-800 p-2 sm:p-3 md:p-4 safe-bottom safe-x touch-canvas grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-4 items-center">
           {/* Steering Controls (Left & Right Buttons - 4 Cols) */}
-          <div className="col-span-4 flex items-center gap-2">
+          <div className="col-span-4 flex items-center gap-1.5 sm:gap-2">
             <button
               onMouseDown={handleSteerLeftStart}
               onMouseUp={handleSteerLeftEnd}
+              onMouseLeave={handleSteerLeftEnd}
               onTouchStart={(e) => {
                 e.preventDefault();
                 handleSteerLeftStart();
@@ -1521,19 +1549,21 @@ export const RacingScreen: React.FC = () => {
                 e.preventDefault();
                 handleSteerLeftEnd();
               }}
-              className={`flex-1 py-4 md:py-5 rounded-2xl font-black text-sm md:text-base flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[58px] ${
+              onTouchCancel={handleSteerLeftEnd}
+              className={`flex-1 py-3 sm:py-4 md:py-5 rounded-2xl font-black text-sm md:text-base flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[52px] sm:min-h-[58px] ${
                 isSteeringLeft
                   ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-lg shadow-cyan-500/40'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
               }`}
             >
               <ChevronLeft className="w-6 h-6" />
-              <span className="text-[10px] md:text-xs">เลี้ยวซ้าย</span>
+              <span className="text-[10px] md:text-xs landscape-hide">เลี้ยวซ้าย</span>
             </button>
 
             <button
               onMouseDown={handleSteerRightStart}
               onMouseUp={handleSteerRightEnd}
+              onMouseLeave={handleSteerRightEnd}
               onTouchStart={(e) => {
                 e.preventDefault();
                 handleSteerRightStart();
@@ -1542,14 +1572,15 @@ export const RacingScreen: React.FC = () => {
                 e.preventDefault();
                 handleSteerRightEnd();
               }}
-              className={`flex-1 py-4 md:py-5 rounded-2xl font-black text-sm md:text-base flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[58px] ${
+              onTouchCancel={handleSteerRightEnd}
+              className={`flex-1 py-3 sm:py-4 md:py-5 rounded-2xl font-black text-sm md:text-base flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[52px] sm:min-h-[58px] ${
                 isSteeringRight
                   ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-lg shadow-cyan-500/40'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
               }`}
             >
               <ChevronRight className="w-6 h-6" />
-              <span className="text-[10px] md:text-xs">เลี้ยวขวา</span>
+              <span className="text-[10px] md:text-xs landscape-hide">เลี้ยวขวา</span>
             </button>
           </div>
 
@@ -1558,6 +1589,7 @@ export const RacingScreen: React.FC = () => {
             <button
               onMouseDown={handleBrakeStart}
               onMouseUp={handleBrakeEnd}
+              onMouseLeave={handleBrakeEnd}
               onTouchStart={(e) => {
                 e.preventDefault();
                 handleBrakeStart();
@@ -1566,7 +1598,8 @@ export const RacingScreen: React.FC = () => {
                 e.preventDefault();
                 handleBrakeEnd();
               }}
-              className={`w-full py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[58px] ${
+              onTouchCancel={handleBrakeEnd}
+              className={`w-full py-3 sm:py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[52px] sm:min-h-[58px] ${
                 isBraking
                   ? isRegenActive
                     ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-lg shadow-emerald-500/50'

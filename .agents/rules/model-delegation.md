@@ -14,14 +14,14 @@ Always follow these principles when distributing or recommending work among mode
    - Opponent AI pacing & strategy engine
    - High-complexity bug analysis, memory leaks & WebGL buffer optimization
 
-2. **DeepSeek Flash (Fast Coding, Routine Development & Tab Autocomplete)**:
+2. **DeepSeek V4.1 Flash (Medium — Fast Coding, Routine Development & Tab Autocomplete)**:
    - Real-time tab autocomplete and inline suggestions (Continue / Roo Code)
    - TypeScript interfaces, types, configs, constants
    - Material properties (`roughness`, `metalness`, `shininess`), color palettes, Tailwind CSS styling
    - Helper/utility math converters, time formatters, unit tests
 
-3. **Gemini (Lead Orchestrator, Vision, UI & Large Context)**:
-   - Active Lead Orchestrator in Antigravity IDE (e.g., Gemini 4 Carbon / Gemini 3.8 Flash)
+3. **Gemini (Lead Orchestrator, Vision, UI & Large Context — Antigravity App & IDE)**:
+   - Selected directly in Antigravity App / Antigravity IDE
    - UI mockup and reference image/browser analysis (Multimodal Vision)
    - Multi-file codebase overview, final integration, build/test verification & architectural summarization
    - Fast React/Tailwind frontend layout design & modals
@@ -29,10 +29,27 @@ Always follow these principles when distributing or recommending work among mode
 4. **ChatGPT / Codex (`gpt-6.3-astra` via `multi-ai-bridge`)**:
    - System & simulation architecture design (state contracts, nodal solver design, modular decomposition)
    - Read-only architectural & Three.js/React lifecycle code review (`codex_review`) and staged edits (`codex_edit` with user local approval)
-   - Note: Pass self-contained context in prompts and instruct `codex_review` not to run blocked shell commands in the Windows read-only sandbox so calls return reliably without timing out.
+   - Note: Always pass `workspace` (not `workspace_dir`), include self-contained context in prompts, and instruct `codex_review` not to run blocked shell commands in the Windows read-only sandbox so calls return reliably without timing out.
 
 5. **Single-Machine Local Development (Home Workstation Only)**:
    - All development, testing, and debugging are executed exclusively on `e:\gittest\gamimg_kwanjai`.
    - University/OneDrive cross-location sync is discontinued as per user direction. No mandatory OneDrive sync is required before closing tasks.
+
+6. **3D Character Face & Visual Verification Guardrails**:
+   - Whenever changing procedural head geometry (`createAnimeHeadGeometry` or radius changes), re-verify eye, brow, and mouth Z-offsets in a live browser screenshot so features never sink inside the head mesh.
+   - For Three.js `TorusGeometry(..., Math.PI * arc)` smile mouths on `+Z`-facing heads, use `rotation.z` around `Math.PI * 1.11`–`Math.PI * 1.15` (smile `∪`, not `Math.PI * 0.15` which renders a frown `∩`).
+   - Always preserve verified `Racing3DRenderer.ts` Two-Bone IK anchors (`+Z` forward, `+Y` up, Left=`+X`, Right=`-X`, `PEDAL_Q = 0.18`, `leftPedal/rightPedal.getWorldPosition()` tracking) when updating outfits or proportions.
+
+7. **Blender-to-GLB Character Pipeline (Ember Standard)**:
+   - For high-quality 3D characters, build on the sculpted Blender rig (`Model_bike3d/Ember-cyclist.blend` & `scripts/export_ember.py` pattern) using **Codex (`gpt-6.3-astra`) + DeepSeek V4 Pro** (no Claude unless requested), exporting 3 assets: `public/models/<name>-standing.glb`, `public/models/<name>-rider.glb` (bone-aligned vertex-colored parts), and `public/models/<name>-preview.png`.
+   - Use smooth `NURBS` curves (not `POLY`) for anime hair strands, continuous knee-matched limb tapers (`r_knee = 0.158` + `0.160` overlap sphere) when replacing legs/pants, and never assign one mesh to two bone vertex groups (avoids duplicated rider geometry).
+   - Always visually inspect BOTH front & back Blender renders (`<name>-preview.png` & `<name>-preview-back.png`) plus live Scene 3 / Scene 13 browser screenshots before marking completion.
+
+8. **Mandatory AI Role Confirmation (Ask Every Time)**:
+   - Before executing ANY task (including small visual tweaks, Blender edits, or UI adjustments), ALWAYS ask the user first via `ask_question` which AI(s) should handle which role (e.g., Gemini only, DeepSeek V4 Pro, ChatGPT/Codex, or a combination) unless the user explicitly specified the AI assignment in that same message.
+
+9. **Pedagogical Race Balance (Battery-to-Track Alignment)**:
+   - Keep AI bots competitive (98%–104% of an optimal pack) and enforce real electrical trade-offs (1P capacity drain on endurance tracks, undervoltage torque penalty on steep climbs) so wrong battery choices genuinely lose.
+   - Never spoil the exact winning battery preset in `RacePrepScreen`; show objective track engineering metrics and provide structured root-cause electrical diagnosis in `RaceResultsScreen` (`src/engine/raceDiagnosis.ts`).
 
 

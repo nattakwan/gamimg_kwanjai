@@ -90,3 +90,4 @@ gamimg_kwanjai/
 1. ก่อนส่งงานหรือ Push โค้ดทุกครั้ง ต้องรัน `npm run lint` (`tsc --noEmit`) ให้ผ่าน **0 Errors**
 2. รัน `node scripts/deepseek_stage_harness.cjs` ตรวจสอบความสมบูรณ์ทางฟิสิกส์ทั้ง 20 Test Cases ให้ผ่านทั้งหมด
 3. รัน `npm run build` เพื่อยืนยันว่าไม่มีข้อผิดพลาดในการรวม Bundle
+
