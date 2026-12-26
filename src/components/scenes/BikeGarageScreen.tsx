@@ -36,6 +36,7 @@ import {
 import { useGameState } from '../../context/GameStateContext';
 import { Character3DViewer } from '../character/Character3DViewer';
 import { Bike3DViewer } from '../garage/Bike3DViewer';
+import { BatteryPackSvg } from '../garage/BatteryPackSvg';
 import { MOTOR_CATALOG, MotorSpec, MotorVoltageRating } from '../../types/game';
 import {
   computeCustomBatteryPack,
@@ -649,32 +650,21 @@ export const BikeGarageScreen: React.FC = () => {
               </span>
             </div>
 
-            {/* Visual 8-Cell Battery Bank Infographic */}
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="flex items-center justify-between text-[10px] text-slate-600 font-bold mb-2">
-                <span>แผนผังช่องใส่เซลล์แบตเตอรี่ (Cell Slots):</span>
-                <span className="font-mono text-sky-700 font-bold">{selectedPack.circuitTag}</span>
-              </div>
-              <div className="grid grid-cols-8 gap-1.5">
-                {Array.from({ length: 8 }).map((_, idx) => {
-                  const isOccupied = idx < selectedPack.totalCells;
-                  return (
-                    <div
-                      key={idx}
-                      className={`h-9 rounded-lg flex flex-col items-center justify-center text-[10px] font-mono font-bold transition-all shadow-sm ${
-                        isOccupied
-                          ? isVoltageMatch
-                            ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-emerald-500/20'
-                            : 'bg-gradient-to-b from-amber-400 to-amber-600 text-white'
-                          : 'bg-slate-200 text-slate-400 border border-dashed border-slate-300'
-                      }`}
-                    >
-                      <span>🔋</span>
-                      <span className="text-[8px] -mt-1 font-sans">{idx + 1}</span>
-                    </div>
-                  );
-                })}
-              </div>
+            {/* Codex CAD Blueprint SVG: Live Series × Parallel Battery Wiring Diagram */}
+            <div className="rounded-xl overflow-hidden shadow-md">
+              <BatteryPackSvg
+                series={selectedPack.seriesCount}
+                parallel={selectedPack.parallelCount}
+                nominalVoltage={selectedPack.nominalVoltage}
+                capacityMah={selectedPack.capacityMah}
+                status={
+                  isOverVoltage
+                    ? 'overvoltage'
+                    : isUnderVoltage
+                    ? 'undervoltage'
+                    : 'match'
+                }
+              />
             </div>
 
             {/* Mode Switcher: Quick Presets vs Custom S × P Battery Builder */}
@@ -779,28 +769,6 @@ export const BikeGarageScreen: React.FC = () => {
                         +
                       </button>
                     </div>
-                  </div>
-                </div>
-
-                {/* Live Visual S × P Cell Matrix */}
-                <div className="bg-slate-900 rounded-xl p-2.5 border border-slate-700 overflow-x-auto">
-                  <div className="flex flex-col gap-1.5 items-center">
-                    {Array.from({ length: customPackCalc.parallel }).map((_, rowIdx) => (
-                      <div key={rowIdx} className="flex items-center gap-1">
-                        <span className="text-[9px] font-mono text-sky-300 mr-1">P{rowIdx + 1}</span>
-                        {Array.from({ length: customPackCalc.series }).map((__, colIdx) => (
-                          <React.Fragment key={colIdx}>
-                            <div className="px-1.5 py-1 rounded bg-emerald-500/20 border border-emerald-400/70 text-[9px] font-mono font-bold text-emerald-200 flex items-center gap-0.5">
-                              <span>🔋</span>
-                              <span>3V</span>
-                            </div>
-                            {colIdx < customPackCalc.series - 1 && (
-                              <span className="text-[10px] font-black text-rose-400">→</span>
-                            )}
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    ))}
                   </div>
                 </div>
 
