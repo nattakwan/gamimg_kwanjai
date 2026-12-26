@@ -8,6 +8,11 @@ import { GameStateProvider, useGameState } from './context/GameStateContext';
 import { GameHeader } from './components/layout/GameHeader';
 import { SceneNavigationDrawer } from './components/layout/SceneNavigationDrawer';
 import { bgmEngine, getBgmMoodForScene } from './audio/bgmEngine';
+import {
+  exitRacingFullscreen,
+  isFullscreenActive,
+  unlockOrientationSafe,
+} from './utils/fullscreen';
 
 // 15 Scenes
 import { SplashScreen } from './components/scenes/SplashScreen';
@@ -40,6 +45,29 @@ const AppContent: React.FC = () => {
     bgmEngine.setMood(getBgmMoodForScene(state.currentScene));
     bgmEngine.setEnabled(state.musicEnabled);
   }, [state.currentScene, state.musicEnabled]);
+
+  // Automatically unlock orientation & exit fullscreen whenever leaving Scene 13 (racing)
+  useEffect(() => {
+    if (state.currentScene !== 'racing') {
+      void exitRacingFullscreen();
+      return;
+    }
+
+    const handleFsChange = () => {
+      if (!isFullscreenActive()) {
+        unlockOrientationSafe();
+      }
+    };
+
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      void exitRacingFullscreen();
+    };
+  }, [state.currentScene]);
 
   const renderScene = () => {
     switch (state.currentScene) {
