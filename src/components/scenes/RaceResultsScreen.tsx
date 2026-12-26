@@ -261,6 +261,12 @@ export const RaceResultsScreen: React.FC = () => {
               >
                 {podium2nd.isPlayer ? (
                   <AvatarRenderer avatar={state.character} size="sm" mode="2d" />
+                ) : podium2nd.avatarIcon?.startsWith('/') ? (
+                  <img
+                    src={podium2nd.avatarIcon}
+                    alt={podium2nd.name}
+                    className="w-full h-full object-cover object-top rounded-xl"
+                  />
                 ) : (
                   <span className="text-2xl">{podium2nd.avatarIcon}</span>
                 )}
@@ -292,6 +298,12 @@ export const RaceResultsScreen: React.FC = () => {
               >
                 {podium1st.isPlayer ? (
                   <AvatarRenderer avatar={state.character} size="sm" mode="2d" />
+                ) : podium1st.avatarIcon?.startsWith('/') ? (
+                  <img
+                    src={podium1st.avatarIcon}
+                    alt={podium1st.name}
+                    className="w-full h-full object-cover object-top rounded-xl"
+                  />
                 ) : (
                   <span className="text-3xl">{podium1st.avatarIcon}</span>
                 )}
@@ -321,6 +333,12 @@ export const RaceResultsScreen: React.FC = () => {
               >
                 {podium3rd.isPlayer ? (
                   <AvatarRenderer avatar={state.character} size="sm" mode="2d" />
+                ) : podium3rd.avatarIcon?.startsWith('/') ? (
+                  <img
+                    src={podium3rd.avatarIcon}
+                    alt={podium3rd.name}
+                    className="w-full h-full object-cover object-top rounded-xl"
+                  />
                 ) : (
                   <span className="text-2xl">{podium3rd.avatarIcon}</span>
                 )}
@@ -346,9 +364,19 @@ export const RaceResultsScreen: React.FC = () => {
               <span className="w-6 h-6 rounded bg-slate-200 text-slate-600 font-mono font-bold flex items-center justify-center text-[11px]">
                 #4
               </span>
-              {rank4th.isPlayer && state.character.ember
-                ? <AvatarRenderer avatar={state.character} size="sm" mode="2d" />
-                : <span>{rank4th.avatarIcon}</span>}
+              {rank4th.isPlayer ? (
+                <div className="w-7 h-7 rounded-full overflow-hidden border border-cyan-300 shrink-0">
+                  <AvatarRenderer avatar={state.character} size="sm" mode="2d" />
+                </div>
+              ) : rank4th.avatarIcon?.startsWith('/') ? (
+                <img
+                  src={rank4th.avatarIcon}
+                  alt={rank4th.name}
+                  className="w-7 h-7 rounded-full object-cover object-top border border-slate-300 shrink-0"
+                />
+              ) : (
+                <span>{rank4th.avatarIcon}</span>
+              )}
               <span className="font-bold text-slate-700">{rank4th.name}</span>
               <span className="text-[10px] text-slate-500">({rank4th.bikeDesc})</span>
             </div>

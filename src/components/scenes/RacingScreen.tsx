@@ -756,8 +756,15 @@ export const RacingScreen: React.FC = () => {
         }
 
         // ----------------- UNIFIED 120 Hz NEWTONIAN PHYSICS (Codex Lead Spec) -----------------
-        const playerGlbForTrack = getGlbCharacterId(state.character) ?? 'kwanjai';
-        const trackBots = getTrackBotProfiles(trackId, playerGlbForTrack);
+        const trackBots = getTrackBotProfiles(trackId, getGlbCharacterId(state.character));
+        // Sync AI names, preview faces, and battery capacities to real 4 GLB characters
+        sim.aiRiders.forEach((ai, aiIdx) => {
+          const botSpec = trackBots[aiIdx] ?? trackBots[0];
+          ai.name = botSpec.name;
+          ai.shortName = botSpec.name.split(' ')[0];
+          ai.icon = botSpec.preview;
+          ai.color = botSpec.bikeColor;
+        });
         const ratedMotorV = (chosenMotorVoltage === 6 || chosenMotorVoltage === 24 ? chosenMotorVoltage : 12) as 6 | 12 | 24;
         const voltageMatchRatio = Math.min(1.0, nominalPackV / ratedMotorV);
 
@@ -1183,7 +1190,9 @@ export const RacingScreen: React.FC = () => {
         averageSpeedKmh: avgSpeed,
         topSpeedKmh: sim.topSpeedKmhRecorded,
       },
-      ...sim.aiRiders.map((ai) => {
+      ...sim.aiRiders.map((ai, aiIdx) => {
+        const trackBotsForFinish = getTrackBotProfiles(trackId, getGlbCharacterId(state.character));
+        const botSpec = trackBotsForFinish[aiIdx] ?? trackBotsForFinish[0];
         let aiTime = ai.finishTimeSeconds;
         if (!aiTime) {
           // If race stopped right when player finished, extrapolate remaining distance with ai speed
@@ -1197,11 +1206,11 @@ export const RacingScreen: React.FC = () => {
         const aiAvgSpeed = Math.round((totalTrackLength / Math.max(1, aiTime)) * 3.6);
         return {
           id: ai.id,
-          name: ai.name,
+          name: botSpec.name,
           isPlayer: false,
-          avatarIcon: ai.icon,
-          color: ai.color,
-          bikeDesc: ai.strategy === 'sprint_burst' ? '2S1P (3.0V 2000mAh)' : ai.strategy === 'steady_pacing' ? '2S2P (3.0V 4000mAh)' : '2S3P High-Grip',
+          avatarIcon: botSpec.preview,
+          color: botSpec.bikeColor,
+          bikeDesc: `${botSpec.batterySpecLabel} • ${botSpec.motorRatingLabel}`,
           finishTimeSeconds: aiTime,
           averageSpeedKmh: aiAvgSpeed,
           topSpeedKmh: Math.round(aiAvgSpeed * 1.15),
