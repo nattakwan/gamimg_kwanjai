@@ -1530,40 +1530,38 @@ export const RacingScreen: React.FC = () => {
           </div>
         )}
 
-        {/* Electrical & Motor Status Ribbon (Hidden when floating touch controls are active to prevent overlap) */}
-        {!showTouchControls && (
-          <div className="relative z-20 px-4 py-1.5 bg-slate-900/80 backdrop-blur-md border-t border-indigo-500/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1 text-slate-300">
-                <span className="text-slate-400">แรงปั่น (Human):</span>
-                <strong className="text-emerald-400">{humanPowerW} W</strong> ({pedalCadenceRpm} RPM)
+        {/* Electrical & Motor Status Ribbon (Bottom Bar — Floating touch buttons sit cleanly above it) */}
+        <div className="relative z-20 px-4 py-1.5 bg-slate-900/80 backdrop-blur-md border-t border-indigo-500/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono safe-bottom safe-x">
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1 text-slate-300">
+              <span className="text-slate-400">แรงปั่น (Human):</span>
+              <strong className="text-emerald-400">{humanPowerW} W</strong> ({pedalCadenceRpm} RPM)
+            </span>
+
+            <span className="flex items-center gap-1 text-slate-300">
+              <span className="text-slate-400">มอเตอร์ (Motor):</span>
+              <strong className={isMotorAssistActive && batteryRemainingMah > 5 ? 'text-cyan-400' : 'text-slate-500'}>
+                {motorPowerW} W ({motorCurrentA} A @ {loadedVoltageV} V)
+              </strong>
+            </span>
+
+            {isRegenActive && (
+              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/60 text-emerald-300 animate-pulse font-bold shadow-[0_0_12px_rgba(16,185,129,0.35)]">
+                <BatteryCharging className="w-3.5 h-3.5 text-emerald-400" />
+                <span>KERS ชาร์จกลับ:</span>
+                <strong className="text-emerald-300">+{regenPowerW} W (+{regenCurrentA} A)</strong>
               </span>
-
-              <span className="flex items-center gap-1 text-slate-300">
-                <span className="text-slate-400">มอเตอร์ (Motor):</span>
-                <strong className={isMotorAssistActive && batteryRemainingMah > 5 ? 'text-cyan-400' : 'text-slate-500'}>
-                  {motorPowerW} W ({motorCurrentA} A @ {loadedVoltageV} V)
-                </strong>
-              </span>
-
-              {isRegenActive && (
-                <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/60 text-emerald-300 animate-pulse font-bold shadow-[0_0_12px_rgba(16,185,129,0.35)]">
-                  <BatteryCharging className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>KERS ชาร์จกลับ:</span>
-                  <strong className="text-emerald-300">+{regenPowerW} W (+{regenCurrentA} A)</strong>
-                </span>
-              )}
-            </div>
-
-            <div className="text-[11px] text-slate-400 hidden sm:inline">
-              💡 กดค้างเพื่อปั่น (Pedal) + กดปุ่มไฟฟ้าช่วยปั่น (Motor) หรือกดเบรกหน่วงชาร์จไฟกลับ (KERS Regen)
-            </div>
+            )}
           </div>
-        )}
 
-        {/* Floating Translucent Touch Controls Overlay (Full-Bleed 3D Canvas — Zero Clutter) */}
+          <div className="text-[11px] text-slate-400 hidden sm:inline">
+            💡 กดค้างเพื่อปั่น (Pedal) + กดปุ่มไฟฟ้าช่วยปั่น (Motor) หรือกดเบรกหน่วงชาร์จไฟกลับ (KERS Regen)
+          </div>
+        </div>
+
+        {/* Floating Translucent Touch Controls Overlay (Positioned cleanly above the status ribbon) */}
         {showTouchControls ? (
-          <div className="absolute bottom-0 inset-x-0 z-30 pointer-events-none safe-bottom safe-x px-3 pb-3 sm:px-5 sm:pb-4 flex items-end justify-between gap-2 touch-canvas">
+          <div className="absolute bottom-10 sm:bottom-11 inset-x-0 z-30 pointer-events-none safe-bottom safe-x px-3 pb-2 sm:px-5 sm:pb-3 flex items-end justify-between gap-2 touch-canvas">
             {/* Bottom-Left: Translucent Steering Pad */}
             <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
               <button
