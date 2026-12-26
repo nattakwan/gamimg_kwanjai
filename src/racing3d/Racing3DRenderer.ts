@@ -1636,6 +1636,7 @@ export class Racing3DRenderer {
 
   // Sky, stadium blimp & drifting clouds
   private clouds: THREE.Group[] = [];
+  private spectators: Array<{ group: THREE.Group; baseY: number; phase: number }> = [];
   private stadiumBlimp: THREE.Group | null = null;
   private trackCenterX: number = 0;
   private trackCenterZ: number = 0;
@@ -3242,6 +3243,7 @@ export class Racing3DRenderer {
       const tierDepth = 1.1;
       const tierHeight = 0.55;
       const standWidth = length;
+      const sharedArmGeo = new THREE.CylinderGeometry(0.036, 0.032, 0.28, 6);
 
       // 1. Concrete Stepped Tiers (Ascending along +Z and +Y)
       for (let t = 0; t < numTiers; t++) {
@@ -3271,32 +3273,76 @@ export class Racing3DRenderer {
           cap.position.y = 0.66;
           specGroup.add(cap);
 
+          // Cheering raised arms (shared geometry for mobile GPU efficiency)
+          const leftArm = new THREE.Mesh(sharedArmGeo, seatMat);
+          leftArm.position.set(-0.17, 0.44, 0.02);
+          leftArm.rotation.z = 0.42;
+          specGroup.add(leftArm);
+
+          const rightArm = new THREE.Mesh(sharedArmGeo, seatMat);
+          rightArm.position.set(0.17, 0.44, 0.02);
+          rightArm.rotation.z = -0.42;
+          specGroup.add(rightArm);
+
           // Rotate 180 deg so spectators face -Z (towards the race track)
           specGroup.rotation.y = Math.PI;
 
           const sx = -standWidth * 0.42 + (s / Math.max(1, spectatorsInTier - 1)) * (standWidth * 0.84);
-          specGroup.position.set(sx, (t + 1) * tierHeight, t * tierDepth + tierDepth * 0.5);
+          const baseY = (t + 1) * tierHeight;
+          specGroup.position.set(sx, baseY, t * tierDepth + tierDepth * 0.5);
           stand.add(specGroup);
+          this.spectators.push({
+            group: specGroup,
+            baseY,
+            phase: stationZ * 0.35 + t * 0.7 + s * 0.45,
+          });
         }
       }
 
-      // 2. Overhanging Cantilevered Canopy Roof
+      // 2. Modern Curved Tensioned White Stadium Canopy Roof (Architectural Upgrade)
       const totalDepth = numTiers * tierDepth;
-      const roofMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(standWidth + 1.0, 0.22, totalDepth + 1.8),
-        roofMat
+      const canopyMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.42,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      });
+      const canopyRadius = totalDepth * 0.78;
+      const canopyGeo = new THREE.CylinderGeometry(
+        canopyRadius,
+        canopyRadius,
+        standWidth + 1.2,
+        14,
+        1,
+        true,
+        -Math.PI * 0.32,
+        Math.PI * 0.64
       );
-      roofMesh.position.set(0, numTiers * tierHeight + 2.7, totalDepth * 0.45);
-      roofMesh.rotation.x = 0.08; // Slanted down towards track (-Z)
+      canopyGeo.rotateZ(Math.PI / 2);
+      const roofMesh = new THREE.Mesh(canopyGeo, canopyMat);
+      roofMesh.position.set(0, numTiers * tierHeight + 0.6, totalDepth * 0.48);
       stand.add(roofMesh);
 
-      // Support steel pillars at the back
-      [-standWidth * 0.45, 0, standWidth * 0.45].forEach((px) => {
+      // Glowing stadium accent LED trim along front canopy edge
+      const ledTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(standWidth + 1.2, 0.12, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      ledTrim.position.set(0, numTiers * tierHeight + 2.55, -0.35);
+      stand.add(ledTrim);
+
+      // Clean white angled steel truss pillars at the back
+      const whiteSteelMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.35,
+        metalness: 0.45,
+      });
+      [-standWidth * 0.45, -standWidth * 0.15, standWidth * 0.15, standWidth * 0.45].forEach((px) => {
         const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.14, 0.18, numTiers * tierHeight + 2.7, 8),
-          trussMat
+          new THREE.CylinderGeometry(0.11, 0.15, numTiers * tierHeight + 2.85, 8),
+          whiteSteelMat
         );
-        pillar.position.set(px, (numTiers * tierHeight + 2.7) * 0.5, totalDepth + 0.2);
+        pillar.position.set(px, (numTiers * tierHeight + 2.85) * 0.5, totalDepth + 0.15);
         stand.add(pillar);
       });
 
@@ -3354,15 +3400,15 @@ export class Racing3DRenderer {
   // ─── 3D Puffy Sky Clouds (ก้อนเมฆ 3 มิติลอยฟ้า) ───────────────────────────────
 
   private addSkyClouds() {
-    // Crisp sunlit fluffy white clouds (replaces dark flat-shaded dodecahedrons)
+    // Crisp sunlit warm-white fluffy clouds (high contrast against deep green/slate mountains)
     const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xfffdf8,
       emissive: 0xeef6ff,
-      emissiveIntensity: 0.45,
-      roughness: 0.94,
+      emissiveIntensity: 0.52,
+      roughness: 0.92,
       metalness: 0,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.96,
     });
 
     const numClouds = 28;
@@ -3761,6 +3807,13 @@ export class Racing3DRenderer {
         playerTangent = tangent;
         playerNormal = normal;
       }
+    }
+
+    // Animate cheering stadium spectators wave (zero-allocation, 60 FPS mobile-safe)
+    for (let i = 0; i < this.spectators.length; i++) {
+      const sp = this.spectators[i];
+      const wave = Math.max(0, Math.sin(this.elapsedTime * 4.6 + sp.phase));
+      sp.group.position.y = sp.baseY + wave * 0.14;
     }
 
     // ── Animate Battery Energy Pickups ──

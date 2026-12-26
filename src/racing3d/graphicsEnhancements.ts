@@ -676,27 +676,31 @@ export function createRuggedMountainMesh(
     const ridge = ridgeVals[i];
 
     if (isOffroad) {
-      // Sunlit Red-Rock Canyon strata
-      const band = Math.sin(normY * 26 + ridge * 2.5) * 0.05;
-      if (normY < 0.28) {
-        c.setRGB(0.56 + band, 0.34 + band * 0.6, 0.21);
+      // Rich Terracotta & Sienna Canyon Strata (high contrast against bright white clouds)
+      const band = Math.sin(normY * 26 + ridge * 2.5) * 0.045;
+      if (normY < 0.30) {
+        c.setRGB(0.46 + band, 0.24 + band * 0.5, 0.14);
       } else if (normY < 0.72) {
-        c.setRGB(0.68 + band, 0.37 + band * 0.6, 0.22);
+        c.setRGB(0.62 + band, 0.31 + band * 0.5, 0.16);
       } else {
-        c.setRGB(0.84 + band, 0.58 + band * 0.5, 0.36);
+        c.setRGB(0.74 + band, 0.44 + band * 0.4, 0.22);
       }
     } else {
-      // Realistic Alpine: deep pine foothills -> slate granite cliffs -> snowline summit
-      const snowLine = 0.70 + (ridge - 0.5) * 0.16;
-      const rockLine = 0.36 + (ridge - 0.5) * 0.14;
-      if (normY > snowLine) {
-        c.setRGB(0.92, 0.95, 0.98);
-      } else if (normY > rockLine) {
-        const rockShade = 0.34 + ridge * 0.16;
-        c.setRGB(rockShade, rockShade * 1.03, rockShade * 1.08);
+      // Natural Lush Pine Foothills -> Emerald Forest -> Deep Blue-Slate Ridges (zero white-on-white cloud blending!)
+      const ridgeLine = 0.72 + (ridge - 0.5) * 0.14;
+      const forestLine = 0.44 + (ridge - 0.5) * 0.12;
+      if (normY > ridgeLine) {
+        // Deep blue-slate sunlit alpine rock summit (clearly darker/cooler than bright white clouds)
+        const peakShade = 0.26 + ridge * 0.11;
+        c.setRGB(peakShade * 0.88, peakShade * 1.04, peakShade * 1.24);
+      } else if (normY > forestLine) {
+        // Mid-slope mossy slate-green granite
+        const midShade = 0.18 + ridge * 0.09;
+        c.setRGB(midShade * 0.82, midShade * 1.38, midShade * 0.96);
       } else {
-        const forestShade = 0.16 + ridge * 0.10;
-        c.setRGB(forestShade * 0.72, forestShade * 1.65, forestShade * 0.82);
+        // Rich deep pine-green foothills
+        const forestShade = 0.12 + ridge * 0.08;
+        c.setRGB(forestShade * 0.65, forestShade * 1.78, forestShade * 0.78);
       }
     }
 
