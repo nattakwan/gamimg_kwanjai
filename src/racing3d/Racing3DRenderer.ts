@@ -367,6 +367,22 @@ function createCyclist(
   });
 
   // ── 1. Bicycle Frame & Components ──
+  // Ground-contact shadow ellipse directly under both tires (roadY + 0.014, never sinks or floats)
+  const contactShadowGeo = new THREE.CircleGeometry(1, 24);
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x050814,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const contactShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.scale.set(0.26, 0.88, 1);
+  contactShadow.position.set(0, -0.014, 0.03);
+  group.add(contactShadow);
+
   const frameGroup = new THREE.Group();
 
   const createTube = (from: THREE.Vector3, to: THREE.Vector3, mat: THREE.Material, radius = 0.028) => {
@@ -3619,9 +3635,9 @@ export class Racing3DRenderer {
       const cyclist = this.cyclists.get(racer.id)!;
       const { position, tangent, normal } = this.getTrackPosition(racer.z, racer.x);
 
-      // Position cyclist flush on road surface (-0.045m grounding eliminates floating tire gap)
+      // Exact wheel-to-road grounding: rearAxle.y (0.34) - tireOuterRadius (0.368) = -0.028 => +0.028m gives 0.000m flush contact
       cyclist.group.position.copy(position);
-      cyclist.group.position.y -= 0.045;
+      cyclist.group.position.y += 0.028;
 
       // Step Spring-Damper Suspension & Terrain Roughness Vibration (DeepSeek V4 Pro + Codex)
       const isOffroadTrack = this.trackId === 'offroad_downhill';
@@ -3647,8 +3663,10 @@ export class Racing3DRenderer {
       cyclist.suspDz = nextDz;
       cyclist.suspPrevTerrain = nextTerrain;
 
-      // Apply downward sprung compression & brake-dive / accel-squat pitch
+      // Apply downward sprung compression & counteract on wheel hubs so tires stay planted flush on roadY
       cyclist.rollPivot.position.y = -cyclist.suspZ;
+      cyclist.rearWheel.position.y = 0.34 + cyclist.suspZ;
+      cyclist.forkSuspensionGroup.position.y = cyclist.suspZ;
       const targetPitch =
         (racer.isBraking && racer.speedMps > 1.0 ? 0.045 : 0) -
         (racer.isPedaling && racer.speedMps > 1.5 ? 0.022 : 0) +
