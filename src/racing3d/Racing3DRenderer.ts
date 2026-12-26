@@ -76,12 +76,13 @@ const FOG_NEAR = 120;
 const FOG_FAR = 650;              // Visible distance for highway horizon
 
 // Camera Constants (DeepSeek V4 Pro Optical Flow Tuned)
-const CAM_DIST = 3.6;             // Bike fills 25-30% screen, strong sense of scale
-const CAM_HEIGHT = 1.6;           // Near rider eye level (not a distant drone)
-const CAM_LOOKAHEAD = 9.0;        // Looking down the trail for readable approach motion
-const CAM_LOOK_UP = 0.55;         // Lower aim, keeping road surface in high-flow view
-const BASE_FOV = 68;              // Wide action perspective
-const MAX_FOV_KICK = 14;          // Expands dynamically up to 82° at top speed
+const BIKE_SCALE = 1.20;             // Heroic +20% bike & rider scale for crisp smartphone readability
+const CAM_DIST = 3.55;               // Tighter chase distance so bike stays bold at top speed
+const CAM_HEIGHT = 1.75;             // Slightly higher to frame scaled 1.20x rider & road ahead
+const CAM_LOOKAHEAD = 9.0;           // Looking down the trail for readable approach motion
+const CAM_LOOK_UP = 0.72;            // Balanced aim for 1.20x bike + clear upcoming corners
+const BASE_FOV = 60;                 // Focused arcade perspective (prevents fish-eye shrinking)
+const MAX_FOV_KICK = 6;              // Subtle speed expansion up to 66° (+2° boost = 68° max)
 const TOP_SPEED = 12.5;           // m/s (~45 km/h)
 
 function hexColor(hex: string): THREE.Color {
@@ -3635,9 +3636,10 @@ export class Racing3DRenderer {
       const cyclist = this.cyclists.get(racer.id)!;
       const { position, tangent, normal } = this.getTrackPosition(racer.z, racer.x);
 
-      // Exact wheel-to-road grounding: rearAxle.y (0.34) - tireOuterRadius (0.368) = -0.028 => +0.028m gives 0.000m flush contact
+      // Heroic 1.20x scale + exact wheel-to-road grounding (+0.028 * BIKE_SCALE = +0.0336m => 0.000m clearance)
+      cyclist.group.scale.setScalar(BIKE_SCALE);
       cyclist.group.position.copy(position);
-      cyclist.group.position.y += 0.028;
+      cyclist.group.position.y += 0.028 * BIKE_SCALE;
 
       // Step Spring-Damper Suspension & Terrain Roughness Vibration (DeepSeek V4 Pro + Codex)
       const isOffroadTrack = this.trackId === 'offroad_downhill';
@@ -3937,8 +3939,8 @@ export class Racing3DRenderer {
       }
       this.camera.lookAt(this.smoothCamTarget);
 
-      // 7. Dynamic FOV kick: expands peripheral vision from 68° to 82° at top speed
-      const targetFov = BASE_FOV + (MAX_FOV_KICK * (speed01 * speed01)) + (isBoosting ? 4 : 0);
+      // 7. Dynamic FOV kick: subtle 60° -> 66° (+2° boost = 68° max) so bike stays large & readable at top speed
+      const targetFov = BASE_FOV + (MAX_FOV_KICK * (speed01 * speed01)) + (isBoosting ? 2 : 0);
       const fovAlpha = 1 - Math.exp(-4.0 * dt);
       this.smoothFov += (targetFov - this.smoothFov) * fovAlpha;
       if (Math.abs(this.camera.fov - this.smoothFov) > 0.05) {

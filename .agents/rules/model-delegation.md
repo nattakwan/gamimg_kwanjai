@@ -56,5 +56,6 @@ Always follow these principles when distributing or recommending work among mode
    - Always anchor bike roots so the lowest point of both tires (`wheelCenterY - tireOuterRadius`) sits flush on the road surface (`y = roadY`, zero floating gap) and project a dark contact shadow (`y = roadY + 0.015`) directly under both wheels.
    - When compressing front/rear suspension, move the **sprung chassis/rider group downward** (`-compression`) rather than lifting the wheels off the ground; keep wheel hubs planted on `roadY` unless genuinely airborne over a jump ramp.
    - Drive chassis heave, brake dive, and terrain vibration via a damped spring-damper (`k`, `c`, `dt`-clamped) scaled by speed and track surface roughness (smooth asphalt vs. MX offroad gravel), with subtle speed-damped chase-camera micro-shake.
+   - **Heroic Bike Scale & Chase-Camera Framing**: Scale racing cyclists uniformly (`BIKE_SCALE = 1.20`) and multiply the tire grounding offset by `BIKE_SCALE` (`+0.028 * 1.20 = +0.0336m`) so tires stay flush at `0.000m` clearance. Keep chase-camera `BASE_FOV = 60°` and cap high-speed + boost FOV at `<= 68°` (`MAX_FOV_KICK = 6°`, boost `+2°`) with tighter follow distance (`CAM_DIST = 3.55m`, `CAM_HEIGHT = 1.75m`, `CAM_LOOK_UP = 0.72m`) so the bike never shrinks at top speed on smartphones.
 
 
