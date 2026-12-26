@@ -19,3 +19,11 @@ description: >-
 ## 2. Modern Stadium Grandstands & Animated Spectators (60 FPS Mobile-Safe)
 - **Grandstand Architecture**: Curved translucent/white tensioned canopy roof supported by angled white steel truss columns, tiered concrete/wood-accent seating decks, and glowing trackside LED ribbon boards.
 - **Animated Spectators**: Stylized cute characters (rounded torso, head, cap/hair, cheering arms) animated with lightweight vertical wave bounce (`Math.sin(elapsedTime * 4.5 + phase)`) so the crowd feels alive without dropping mobile FPS.
+
+## 3. TalesRunner Fairytale Forest Theme (`flat_sprint` & `endurance_route`)
+- **Palette**: Warm cream stepping stones (`#F5F2C8`), vibrant emerald grass (`#22C55E`), autumn gold/orange trees (`#F97316`, `#EAB308`), olive-lime giant vines (`#5C8A1E`, `#7CB518`), dreamy pastel sky (`#93C5FD` → `#F472B6` → `#C084FC`).
+- **Signature 3D Landmarks**:
+  - **Giant Twisted Vine Arches**: `TubeGeometry` along arched `CatmullRomCurve3` spanning `ROAD_HALF_WIDTH + 3.0m` with lime leaf clusters (`shared` geometries for mobile 60 FPS).
+  - **Trackside Storytelling**: Dual-tone emerald + autumn-gold trees, glowing yellow/orange wildflower tufts, glossy orange pumpkins, and tilted wooden storybook frame billboards.
+  - **Fairytale Road (`flat_sprint`)**: Procedural `CanvasTexture` warm-cream stepping stones embedded in lush emerald grass.
+  - **Atmosphere**: Pastel horizon sky + lightweight `THREE.Points` floating golden sparkle particles (`<= 140` points, zero per-frame allocations).

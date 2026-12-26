@@ -36,6 +36,11 @@ import {
   SkyDomeHandle,
 } from './graphicsEnhancements';
 import {
+  createFairytaleSteppingStoneTexture,
+  buildTalesRunnerTrackDecor,
+  TalesRunnerDecorHandle,
+} from './talesRunnerTrackDecor';
+import {
   createAnimeToonGradientMap,
   addAnimeOutline,
   createAnimeHeadGeometry,
@@ -1623,6 +1628,8 @@ export class Racing3DRenderer {
   private readonly sunOffset = new THREE.Vector3(66, 86, -50);
   private envHandle: DisposableHandle | null = null;
   private roadMaps: RoadSurfaceMaps | null = null;
+  private fairytaleRoadTex: THREE.CanvasTexture | null = null;
+  private talesRunnerDecor: TalesRunnerDecorHandle | null = null;
   private terrainMaps: TerrainMaps | null = null;
   private tireTreadTex: THREE.CanvasTexture;
   private concreteBumpTex: THREE.CanvasTexture;
@@ -1724,6 +1731,17 @@ export class Racing3DRenderer {
 
     // ── 8. Environment & Scenery ──
     this.buildEnvironment(trackId);
+    if (trackId === 'flat_sprint' || trackId === 'endurance_route') {
+      this.talesRunnerDecor = buildTalesRunnerTrackDecor(
+        (d) => {
+          const s = this.getTrackPosition(d, 0);
+          return { pos: s.position, tangent: s.tangent, normal: s.normal };
+        },
+        this.gameTrackLength,
+        ROAD_HALF_WIDTH
+      );
+      this.scene.add(this.talesRunnerDecor.group);
+    }
 
     // ── 9. Resize Observer ──
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -1973,13 +1991,24 @@ export class Racing3DRenderer {
       this.renderer.capabilities.getMaxAnisotropy()
     );
 
+    this.fairytaleRoadTex?.dispose();
+    this.fairytaleRoadTex = null;
+    const isFairytaleRoad = this.trackId === 'flat_sprint';
+    if (isFairytaleRoad) {
+      this.fairytaleRoadTex = createFairytaleSteppingStoneTexture(
+        Math.max(24, Math.round(this.gameTrackLength / 8)),
+        this.renderer.capabilities.getMaxAnisotropy()
+      );
+    }
+
     const roadMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
+      vertexColors: !isFairytaleRoad,
+      map: isFairytaleRoad ? this.fairytaleRoadTex : null,
       bumpMap: this.roadMaps.bumpMap,
       bumpScale: isOffroad ? 0.06 : 0.025,
       roughnessMap: this.roadMaps.roughnessMap,
-      roughness: isOffroad ? 0.94 : 0.82,
-      metalness: isOffroad ? 0.02 : 0.08,
+      roughness: isOffroad ? 0.94 : isFairytaleRoad ? 0.86 : 0.82,
+      metalness: isOffroad || isFairytaleRoad ? 0.02 : 0.08,
       side: THREE.DoubleSide,
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
@@ -4018,6 +4047,7 @@ export class Racing3DRenderer {
 
     // Keep Golden-Hour Sky Dome centered on camera right before rendering
     this.skyDome?.update(this.camera.position);
+    this.talesRunnerDecor?.update(this.elapsedTime);
 
     // Render Scene
     this.renderer.render(this.scene, this.camera);
@@ -4053,6 +4083,10 @@ export class Racing3DRenderer {
     this.wheelTrail = null;
     this.roadMaps?.dispose();
     this.roadMaps = null;
+    this.fairytaleRoadTex?.dispose();
+    this.fairytaleRoadTex = null;
+    this.talesRunnerDecor?.dispose();
+    this.talesRunnerDecor = null;
     this.terrainMaps?.dispose();
     this.terrainMaps = null;
     this.envHandle?.dispose();

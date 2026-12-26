@@ -294,20 +294,20 @@ export interface TrackAtmospherePalette {
 }
 
 export function getTrackAtmospherePalette(trackId: string): TrackAtmospherePalette {
-  if (trackId === 'endurance_route') {
-    // Warm Golden-Hour Afternoon
+  if (trackId === 'flat_sprint' || trackId === 'endurance_route') {
+    // TalesRunner Fairytale Pastel Sky (Cotton-Candy Pink horizon -> Sky Blue mid -> Pastel Lavender zenith)
     return {
-      horizonHex: 0xf0b882,
-      midSkyHex: 0x5fa4dc,
-      zenithHex: 0x1b3f7a,
-      sunHex: 0xfff1cc,
-      sunLightHex: 0xffe1ad,
-      ambientHex: 0xffe9cc,
-      hemiSkyHex: 0xfde2b8,
-      hemiGroundHex: 0x263d28,
-      sunIntensity: 1.78,
-      sunOffset: [54, 46, -58],
-      warmBandStrength: 1.0,
+      horizonHex: 0xf472b6,
+      midSkyHex: 0x93c5fd,
+      zenithHex: 0xc084fc,
+      sunHex: 0xfff7cc,
+      sunLightHex: 0xfff5e0,
+      ambientHex: 0xfdf2f8,
+      hemiSkyHex: 0xe0f2fe,
+      hemiGroundHex: 0x2f6b3b,
+      sunIntensity: 1.84,
+      sunOffset: trackId === 'endurance_route' ? [54, 52, -58] : [64, 78, -50],
+      warmBandStrength: 0.72,
     };
   }
   if (trackId === 'offroad_downhill') {
