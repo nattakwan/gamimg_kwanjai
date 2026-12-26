@@ -279,7 +279,17 @@ export function stepEbikePhysics(
 
   // 3. Resistive Forces & KERS Regenerative Braking (uses part of Fbrake — no double-braking)
   const Fdrag = 0.5 * AIR_DENSITY * CDA * v * v;
-  const Froll = CRR * physicalMassKg * GRAVITY * Math.cos(theta);
+  // Bekker-Wong loose-gravel sinkage & bulldozing resistance on MX Offroad Downhill (DeepSeek V4 Pro)
+  let effectiveCrr = CRR;
+  if (trackId === 'offroad_downhill') {
+    const excessMassKg = Math.max(0, physicalMassKg - 76.0);
+    effectiveCrr = 0.012 + 0.00125 * excessMassKg * excessMassKg * (1 + 0.05 * v);
+    // Loose gravel rear-tire traction limit (excessive heavy-motor torque wheelspins)
+    if (Fmotor > 58) {
+      Fmotor = 58 + (Fmotor - 58) * 0.25;
+    }
+  }
+  const Froll = effectiveCrr * physicalMassKg * GRAVITY * Math.cos(theta);
   const Fgravity = physicalMassKg * GRAVITY * Math.sin(theta);
   const Fbrake = isBraking ? 220 : 0;
 

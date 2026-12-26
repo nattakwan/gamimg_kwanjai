@@ -510,7 +510,9 @@ const hill24 = simulateFullRace('hill_climb', 600, PACK_24V, true);
 const hill6 = simulateFullRace('hill_climb', 600, PACK_6V, true);
 const endur12 = simulateFullRace('endurance_route', 1200, PACK_12V, true);
 const endur24NoPickups = simulateFullRace('endurance_route', 1200, PACK_24V, false);
+const downhill6 = simulateFullRace('offroad_downhill', 800, PACK_6V, true);
 const downhill12 = simulateFullRace('offroad_downhill', 800, PACK_12V, true);
+const downhill24 = simulateFullRace('offroad_downhill', 800, PACK_24V, true);
 
 console.log(`  Flat 400m (24V):      player=${flat24.playerTime.toFixed(2)}s vs bots=[${flat24.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
 console.log(`  Flat 400m (12V):      player=${flat12.playerTime.toFixed(2)}s vs bots=[${flat12.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
@@ -518,7 +520,9 @@ console.log(`  Hill 600m (24V):      player=${hill24.playerTime.toFixed(2)}s vs 
 console.log(`  Hill 600m (6V wrong): player=${hill6.playerTime.toFixed(2)}s vs bots=[${hill6.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
 console.log(`  Endurance 1200m (12V):player=${endur12.playerTime.toFixed(2)}s vs bots=[${endur12.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
 console.log(`  Endurance 1200m (24V 1P flat-out): player=${endur24NoPickups.playerTime.toFixed(2)}s (exhausted=${endur24NoPickups.playerExhausted})`);
+console.log(`  Downhill 800m (6V):   player=${downhill6.playerTime.toFixed(2)}s vs bots=[${downhill6.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
 console.log(`  Downhill 800m (12V):  player=${downhill12.playerTime.toFixed(2)}s vs bots=[${downhill12.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+console.log(`  Downhill 800m (24V heavy): player=${downhill24.playerTime.toFixed(2)}s vs bots=[${downhill24.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
 
 assert(
   flat24.playerTime < Math.min(...flat24.botTimes),
@@ -557,10 +561,22 @@ assert(
   `Player 24V 1P ${endur24NoPickups.playerTime.toFixed(2)}s (exhausted=${endur24NoPickups.playerExhausted}) vs Best Bot ${Math.min(...endur24NoPickups.botTimes).toFixed(2)}s`
 );
 assert(
+  downhill6.playerTime < Math.min(...downhill6.botTimes),
+  '4-Track Winnability',
+  'Lightweight 6V Eco wins #1 on MX Offroad Downhill 800m (agile on loose gravel!)',
+  `Player 6V ${downhill6.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...downhill6.botTimes).toFixed(2)}s`
+);
+assert(
   downhill12.playerTime < Math.min(...downhill12.botTimes),
   '4-Track Winnability',
-  'Player 12V wins #1 on MX Offroad Downhill 800m',
-  `Player ${downhill12.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...downhill12.botTimes).toFixed(2)}s`
+  'Player 12V Sport wins #1 on MX Offroad Downhill 800m',
+  `Player 12V ${downhill12.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...downhill12.botTimes).toFixed(2)}s`
+);
+assert(
+  downhill24.playerTime > Math.min(...downhill24.botTimes),
+  'Pedagogical Loss',
+  'Heavy 24V Monster sinks/wheelspins on loose gravel and loses on MX Offroad Downhill 800m',
+  `Player 24V ${downhill24.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...downhill24.botTimes).toFixed(2)}s`
 );
 
 // -------------------------------------------------------------
