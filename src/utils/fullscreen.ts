@@ -2,9 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Mobile Fullscreen & Landscape Orientation Helpers for Scene 13 (Racing).
- * Uses a monotonic token to invalidate stale entry requests and safely unlocks
- * orientation both before and after exiting fullscreen (Codex + DeepSeek reviewed).
+ * Mobile Fullscreen Helpers for Scene 13 (Racing).
+ * Intentionally does NOT force `screen.orientation.lock('landscape')` so phones
+ * rotate freely between portrait and landscape via `useViewportOrientation()`.
  */
 
 interface FullscreenElement extends HTMLElement {
@@ -16,12 +16,9 @@ interface FullscreenDocument extends Document {
   webkitExitFullscreen?: () => Promise<void> | void;
 }
 
-type LockableOrientation = ScreenOrientation & {
-  lock?: (orientation: 'landscape' | 'portrait' | 'any') => Promise<void>;
+type UnlockableOrientation = ScreenOrientation & {
   unlock?: () => void;
 };
-
-let fullscreenToken = 0;
 
 export function isFullscreenActive(): boolean {
   if (typeof document === 'undefined') return false;
@@ -32,16 +29,15 @@ export function isFullscreenActive(): boolean {
 export function unlockOrientationSafe(): void {
   if (typeof screen === 'undefined') return;
   try {
-    const orientation = screen.orientation as LockableOrientation | undefined;
+    const orientation = screen.orientation as UnlockableOrientation | undefined;
     orientation?.unlock?.();
   } catch {
-    // Ignore on browsers without orientation unlock (e.g., iOS Safari)
+    // Ignore on browsers without orientation unlock
   }
 }
 
 export async function enterRacingFullscreen(): Promise<void> {
   if (typeof document === 'undefined') return;
-  const myToken = ++fullscreenToken;
   const el = document.documentElement as FullscreenElement;
 
   try {
@@ -55,31 +51,14 @@ export async function enterRacingFullscreen(): Promise<void> {
   } catch {
     // Browser blocked or unsupported (e.g., iOS Safari)
   }
-
-  // Abort orientation lock if exitRacingFullscreen() was called while awaiting
-  if (myToken !== fullscreenToken) return;
-
-  try {
-    const orientation = screen.orientation as LockableOrientation | undefined;
-    if (orientation?.lock && window.innerWidth <= 1024) {
-      await orientation.lock('landscape');
-    }
-  } catch {
-    // Orientation lock unsupported on desktop or restricted browsers
-  }
 }
 
 export async function exitRacingFullscreen(): Promise<void> {
   if (typeof document === 'undefined') return;
-  // Invalidate any in-flight enterRacingFullscreen() so it cannot re-lock landscape
-  fullscreenToken += 1;
-
   const doc = document as FullscreenDocument;
 
-  // 1. Unlock orientation before exiting fullscreen
   unlockOrientationSafe();
 
-  // 2. Exit fullscreen if active
   try {
     if (isFullscreenActive()) {
       if (doc.exitFullscreen) {
@@ -91,7 +70,4 @@ export async function exitRacingFullscreen(): Promise<void> {
   } catch {
     // Ignore
   }
-
-  // 3. Unlock orientation again after fullscreen exit (Android Chrome persistence safety)
-  unlockOrientationSafe();
 }

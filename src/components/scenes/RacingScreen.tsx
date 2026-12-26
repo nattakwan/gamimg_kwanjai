@@ -35,6 +35,7 @@ import {
   exitRacingFullscreen,
   isFullscreenActive,
 } from '../../utils/fullscreen';
+import { useViewportOrientation } from '../../hooks/useViewportOrientation';
 import { useGameState } from '../../context/GameStateContext';
 import { AvatarRenderer } from '../common/AvatarRenderer';
 import { Racing3DRenderer, RacerUpdate } from '../../racing3d/Racing3DRenderer';
@@ -172,6 +173,9 @@ interface AIRiderState {
 
 export const RacingScreen: React.FC = () => {
   const { state, goToScene, updateRaceData, completeMission, updateCharacter } = useGameState();
+  const viewport = useViewportOrientation();
+  const [forceTouchOverlay, setForceTouchOverlay] = useState(false);
+  const showTouchControls = viewport.isTouchDevice || forceTouchOverlay;
   // Keep the running simulation stable when changing appearance during a pause.
   const raceCharacter = useRef(state.character).current;
 
@@ -1555,135 +1559,166 @@ export const RacingScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Touch Controls Cockpit (Pedal, Motor Assist, Brake, Left, Right) */}
-        <div className="relative z-30 bg-slate-950/95 border-t border-slate-800 p-2 sm:p-3 md:p-4 safe-bottom safe-x touch-canvas racing-landscape-cockpit grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-4 items-center">
-          {/* Steering Controls (Left & Right Buttons - 4 Cols) */}
-          <div className="col-span-4 flex items-center gap-1.5 sm:gap-2">
-            <button
-              onMouseDown={handleSteerLeftStart}
-              onMouseUp={handleSteerLeftEnd}
-              onMouseLeave={handleSteerLeftEnd}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                handleSteerLeftStart();
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                handleSteerLeftEnd();
-              }}
-              onTouchCancel={handleSteerLeftEnd}
-              className={`flex-1 py-3 sm:py-4 md:py-5 rounded-2xl font-black text-sm md:text-base flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[52px] sm:min-h-[58px] ${
-                isSteeringLeft
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-lg shadow-cyan-500/40'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-              }`}
-            >
-              <ChevronLeft className="w-6 h-6" />
-              <span className="text-[10px] md:text-xs landscape-hide">เลี้ยวซ้าย</span>
-            </button>
+        {/* Floating Translucent Touch Controls Overlay (Full-Bleed 3D Canvas — Zero Clutter) */}
+        {showTouchControls ? (
+          <div className="absolute bottom-0 inset-x-0 z-30 pointer-events-none safe-bottom safe-x px-3 pb-3 sm:px-5 sm:pb-4 flex items-end justify-between gap-2 touch-canvas">
+            {/* Bottom-Left: Translucent Steering Pad */}
+            <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
+              <button
+                onMouseDown={handleSteerLeftStart}
+                onMouseUp={handleSteerLeftEnd}
+                onMouseLeave={handleSteerLeftEnd}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  handleSteerLeftStart();
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  handleSteerLeftEnd();
+                }}
+                onTouchCancel={handleSteerLeftEnd}
+                aria-label="เลี้ยวซ้าย"
+                className={`${
+                  viewport.isCompactLandscape ? 'w-14 h-14' : 'w-16 h-16 sm:w-18 sm:h-18'
+                } rounded-full backdrop-blur-md font-black flex flex-col items-center justify-center transition active:scale-90 border-2 shadow-lg ${
+                  isSteeringLeft
+                    ? 'bg-cyan-400/90 text-slate-950 border-white shadow-cyan-400/50 scale-95'
+                    : 'bg-slate-900/55 hover:bg-slate-800/70 text-white border-white/25'
+                }`}
+              >
+                <ChevronLeft className="w-7 h-7" />
+              </button>
 
-            <button
-              onMouseDown={handleSteerRightStart}
-              onMouseUp={handleSteerRightEnd}
-              onMouseLeave={handleSteerRightEnd}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                handleSteerRightStart();
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                handleSteerRightEnd();
-              }}
-              onTouchCancel={handleSteerRightEnd}
-              className={`flex-1 py-3 sm:py-4 md:py-5 rounded-2xl font-black text-sm md:text-base flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[52px] sm:min-h-[58px] ${
-                isSteeringRight
-                  ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-lg shadow-cyan-500/40'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-              }`}
-            >
-              <ChevronRight className="w-6 h-6" />
-              <span className="text-[10px] md:text-xs landscape-hide">เลี้ยวขวา</span>
-            </button>
-          </div>
+              <button
+                onMouseDown={handleSteerRightStart}
+                onMouseUp={handleSteerRightEnd}
+                onMouseLeave={handleSteerRightEnd}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  handleSteerRightStart();
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  handleSteerRightEnd();
+                }}
+                onTouchCancel={handleSteerRightEnd}
+                aria-label="เลี้ยวขวา"
+                className={`${
+                  viewport.isCompactLandscape ? 'w-14 h-14' : 'w-16 h-16 sm:w-18 sm:h-18'
+                } rounded-full backdrop-blur-md font-black flex flex-col items-center justify-center transition active:scale-90 border-2 shadow-lg ${
+                  isSteeringRight
+                    ? 'bg-cyan-400/90 text-slate-950 border-white shadow-cyan-400/50 scale-95'
+                    : 'bg-slate-900/55 hover:bg-slate-800/70 text-white border-white/25'
+                }`}
+              >
+                <ChevronRight className="w-7 h-7" />
+              </button>
+            </div>
 
-          {/* Brake / KERS Regen Button (2 Cols) */}
-          <div className="col-span-2">
-            <button
-              onMouseDown={handleBrakeStart}
-              onMouseUp={handleBrakeEnd}
-              onMouseLeave={handleBrakeEnd}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                handleBrakeStart();
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                handleBrakeEnd();
-              }}
-              onTouchCancel={handleBrakeEnd}
-              className={`w-full py-3 sm:py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border min-h-[52px] sm:min-h-[58px] ${
-                isBraking
-                  ? isRegenActive
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-lg shadow-emerald-500/50'
-                    : 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/40'
-                  : isRegenActive
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/50 animate-pulse'
-                  : 'bg-slate-900 hover:bg-slate-800 text-rose-300 border-rose-900/60'
-              }`}
-            >
-              <span className="text-base md:text-lg">{isRegenActive ? '⚡' : '🛑'}</span>
-              <span>{isRegenActive ? 'REGEN' : 'เบรก'}</span>
-            </button>
-          </div>
+            {/* Bottom-Right: Translucent Action Cluster (Brake/Regen, Motor, Sprint) */}
+            <div className="pointer-events-auto flex items-end gap-2 sm:gap-2.5">
+              {/* Brake / KERS Regen */}
+              <button
+                onMouseDown={handleBrakeStart}
+                onMouseUp={handleBrakeEnd}
+                onMouseLeave={handleBrakeEnd}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  handleBrakeStart();
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  handleBrakeEnd();
+                }}
+                onTouchCancel={handleBrakeEnd}
+                aria-label="เบรก / ชาร์จไฟ Regen"
+                className={`${
+                  viewport.isCompactLandscape ? 'w-13 h-13' : 'w-14 h-14 sm:w-16 sm:h-16'
+                } rounded-full backdrop-blur-md font-black text-[10px] flex flex-col items-center justify-center transition active:scale-90 border-2 shadow-lg ${
+                  isBraking
+                    ? isRegenActive
+                      ? 'bg-emerald-400/90 text-slate-950 border-white shadow-emerald-400/50'
+                      : 'bg-rose-500/90 text-white border-white shadow-rose-500/50'
+                    : isRegenActive
+                    ? 'bg-emerald-900/65 text-emerald-200 border-emerald-400/70 animate-pulse'
+                    : 'bg-slate-900/55 text-rose-200 border-rose-400/40'
+                }`}
+              >
+                <span className="text-base leading-none">{isRegenActive ? '⚡' : '🛑'}</span>
+                <span className="mt-0.5 leading-none">{isRegenActive ? 'REGEN' : 'เบรก'}</span>
+              </button>
 
-          {/* Motor Assist Button (3 Cols) */}
-          <div className="col-span-3">
-            <button
-              onClick={handleToggleMotor}
-              disabled={batteryRemainingMah <= 5}
-              className={`w-full py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 shadow-xl min-h-[58px] cursor-pointer ${
-                isMotorAssistActive
-                  ? 'bg-cyan-400 text-slate-950 ring-4 ring-cyan-300/50 shadow-cyan-400/50 scale-[0.98]'
-                  : batteryRemainingMah > 5
-                  ? 'bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-500 hover:brightness-110 text-white shadow-cyan-600/30'
-                  : 'bg-slate-900 text-slate-600 border border-slate-800 cursor-not-allowed'
-              }`}
-            >
-              <Zap className="w-5 h-5 fill-current" />
-              <span>{isMotorAssistActive ? '⚡ มอเตอร์: เปิด (ON)' : '🔌 กดเปิดมอเตอร์ (Assist)'}</span>
-            </button>
-          </div>
+              {/* Motor Assist Toggle */}
+              <button
+                onClick={handleToggleMotor}
+                disabled={batteryRemainingMah <= 5}
+                aria-label="เปิด/ปิดมอเตอร์ไฟฟ้า"
+                className={`${
+                  viewport.isCompactLandscape ? 'w-14 h-14' : 'w-16 h-16 sm:w-17 sm:h-17'
+                } rounded-full backdrop-blur-md font-black text-[10px] flex flex-col items-center justify-center transition active:scale-90 border-2 shadow-lg cursor-pointer ${
+                  isMotorAssistActive
+                    ? 'bg-cyan-400/90 text-slate-950 border-white ring-2 ring-cyan-300/60 shadow-cyan-400/50'
+                    : batteryRemainingMah > 5
+                    ? 'bg-teal-600/70 hover:bg-teal-500/80 text-white border-cyan-300/50'
+                    : 'bg-slate-900/50 text-slate-500 border-slate-700/60 cursor-not-allowed'
+                }`}
+              >
+                <Zap className="w-5 h-5 fill-current" />
+                <span className="leading-none mt-0.5">{isMotorAssistActive ? 'ON' : 'มอเตอร์'}</span>
+              </button>
 
-          {/* Hold to Pedal Button (3 Cols) */}
-          <div className="col-span-3">
-            <button
-              onMouseDown={handlePedalStart}
-              onMouseUp={handlePedalEnd}
-              onMouseLeave={handlePedalEnd}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                handlePedalStart();
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                handlePedalEnd();
-              }}
-              onTouchCancel={handlePedalEnd}
-              onClick={() => {
-                handlePedalStart();
-                setTimeout(handlePedalEnd, 400);
-              }}
-              className={`w-full py-3 sm:py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 shadow-xl min-h-[52px] sm:min-h-[58px] cursor-pointer ${
-                isPedaling
-                  ? 'bg-amber-400 text-slate-950 ring-4 ring-amber-300/50 shadow-amber-400/50 scale-[0.98]'
-                  : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950 shadow-amber-500/30'
-              }`}
-            >
-              <span className="text-base md:text-lg">🚴‍♂️</span>
-              <span>{isPedaling ? '🔥 สปรินต์ปั่นเต็มแรง!' : 'กดค้างสปรินต์ (SPRINT)'}</span>
-            </button>
+              {/* Hold to Pedal / Sprint (Primary Thumb Button) */}
+              <button
+                onMouseDown={handlePedalStart}
+                onMouseUp={handlePedalEnd}
+                onMouseLeave={handlePedalEnd}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  handlePedalStart();
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  handlePedalEnd();
+                }}
+                onTouchCancel={handlePedalEnd}
+                onClick={() => {
+                  handlePedalStart();
+                  setTimeout(handlePedalEnd, 400);
+                }}
+                aria-label="กดค้างปั่นสปรินต์"
+                className={`${
+                  viewport.isCompactLandscape ? 'w-16 h-16' : 'w-18 h-18 sm:w-20 sm:h-20'
+                } rounded-full backdrop-blur-md font-black text-[10px] flex flex-col items-center justify-center transition active:scale-90 border-2 shadow-xl cursor-pointer ${
+                  isPedaling
+                    ? 'bg-amber-400/95 text-slate-950 border-white ring-4 ring-amber-300/60 shadow-amber-400/60 scale-95'
+                    : 'bg-gradient-to-br from-amber-500/85 to-orange-500/85 text-slate-950 border-amber-200/70 shadow-amber-500/40'
+                }`}
+              >
+                <span className="text-xl leading-none">🚴‍♂️</span>
+                <span className="mt-0.5 leading-none">{isPedaling ? 'BOOST!' : 'สปรินต์'}</span>
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          /* Desktop Clean Keyboard Hint Pill + Optional Touch Toggle */
+          <div className="absolute bottom-3 inset-x-0 z-30 pointer-events-none flex justify-center px-3">
+            <div className="pointer-events-auto flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/15 text-[11px] text-slate-200 shadow-lg">
+              <span>◀ ▶ / A D เลี้ยว</span>
+              <span className="opacity-40">•</span>
+              <span>Space / W สปรินต์</span>
+              <span className="opacity-40">•</span>
+              <span>E มอเตอร์</span>
+              <span className="opacity-40">•</span>
+              <span>S / ▼ เบรก</span>
+              <button
+                onClick={() => setForceTouchOverlay(true)}
+                className="ml-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-cyan-300 font-bold transition cursor-pointer"
+              >
+                แสดงปุ่มบนจอ
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Pause Menu Modal */}

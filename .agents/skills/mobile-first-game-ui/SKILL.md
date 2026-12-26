@@ -8,22 +8,16 @@ description: >-
   or 3D/SVG viewports for mobile devices.
 ---
 
-# Mobile-First Game UI Standard (Portrait & Landscape)
+# Mobile-First Game UI Standard (v2 Auto-Orientation & Floating Touch)
 
 ## 1. Viewport, Safe-Area & Touch Foundation
 - **`index.html`**: `viewport-fit=cover`, `maximum-scale=1.0, user-scalable=no`, `mobile-web-app-capable`, `apple-mobile-web-app-capable`, & `theme-color`.
-- **Dynamic Viewport Height**: Always use `min-h-[100dvh]` / `h-[100dvh]` (or `.mobile-screen`) instead of `100vh` so mobile browser address bars never clip bottom controls.
-- **Safe-Area Padding**: Respect `env(safe-area-inset-top/bottom/left/right)` on fixed headers, bottom action bars, and racing touch pads (crucial in landscape notch/home-indicator zones).
-- **Touch Ergonomics**:
-  - Minimum tap target: `44px × 44px` (`min-h-[44px] min-w-[44px]`) for kid-friendly thumbs.
-  - Apply `touch-action: manipulation` globally on interactive buttons and `touch-action: none` on 3D canvases / racing pedals so rapid tapping or holding never triggers zoom, scroll, or text selection.
-  - Zero horizontal overflow (`overflow-x-hidden` + `min-w-0` on flex/grid children).
+- **Dynamic Viewport Height**: Always use `min-h-dvh-screen` / `h-dvh-screen` (`100dvh` with `100vh` fallback) instead of `100vh`.
+- **Safe-Area Padding**: Respect `env(safe-area-inset-top/bottom/left/right)` on fixed headers, bottom action bars, and floating touch pads.
+- **No Forced Orientation Lock**: Never call `screen.orientation.lock('landscape')`. Let devices rotate naturally and reactively adapt layout via `src/hooks/useViewportOrientation.ts` (`orientation: 'portrait' | 'landscape'`, `isTouchDevice`, `isCompactLandscape`).
 
-## 2. Orientation Breakpoints (Portrait vs. Compact Landscape)
-- **Portrait (`< 640px` width)**:
-  - Single-column stacked cards, compact top `GameHeader` (hide non-essential subtitles, keep Back + BGM + Mute + Scene pill), sticky bottom primary CTA where helpful.
-  - 3D Racing (Scene 13): compact top telemetry bar, large thumb controls anchored at bottom-left (Steer/Lean) & bottom-right (Throttle / Brake-Regen / Boost).
-  - 3D Circuit Labs (Scenes 6–10): 3D workbench canvas on top (`h-[42dvh] min-h-[240px]`), tabbed inspector below.
-- **Compact Landscape (`max-height: 520px` & `orientation: landscape`)**:
-  - Ultra-slim header (`.landscape-slim-header`), side-by-side 2-column layouts for 3D viewers & labs so kids don't have to scroll vertically to see both the 3D scene and controls.
-  - 3D Racing (Scene 13): full-bleed `100dvh` canvas, translucent compact top HUD strip, ergonomic left/right thumb pads inset from safe-area edges.
+## 2. Floating Translucent Touch Controls (Scene 13 Racing)
+- **Full-Bleed 3D Canvas**: Always keep the 3D racing canvas `100dvh` full-bleed with zero opaque bottom cockpit bar.
+- **Mobile / Touch (`isTouchDevice`)**: Float minimal translucent circular/pill thumb controls (`pointer-events-none` overlay container, `pointer-events-auto` buttons, `backdrop-blur-md`, `bg-slate-900/55`, `min-h-[54px]`) at bottom-left (`◀` `▶` steering) and bottom-right (`🛑 Brake/Regen`, `⚡ Motor`, `🚴 Sprint`), auto-sizing for portrait vs. landscape.
+- **Desktop (`!isTouchDevice`)**: Hide touch buttons by default and show a slim translucent keyboard hint pill (`A/D เลี้ยว • Space ปั่น • E มอเตอร์ • S เบรก`) with a quick toggle button to reveal on-screen controls if desired.
+- **Multi-Touch Safety**: Use `touch-action: none`, `onTouchCancel`, and `onMouseLeave` so held inputs never stick during simultaneous steering + pedaling or orientation changes.
