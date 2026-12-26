@@ -24,7 +24,7 @@ export const GameHeader: React.FC<GameHeaderProps> = ({ onOpenSceneDrawer }) => 
   const { state, goToScene, goBack, toggleSound, toggleMusic } = useGameState();
   const currentMeta = SCENES_METADATA[state.currentScene] || SCENES_METADATA.splash;
 
-  if (state.currentScene === 'splash') {
+  if (state.currentScene === 'splash' || state.currentScene === 'racing') {
     return null;
   }
 

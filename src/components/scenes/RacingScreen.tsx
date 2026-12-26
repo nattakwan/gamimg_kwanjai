@@ -1285,9 +1285,9 @@ export const RacingScreen: React.FC = () => {
   const currentLap = Math.min(totalLaps, Math.floor(playerZ / lapLength) + 1);
 
   return (
-    <div className="h-dvh-screen bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col font-sans select-none overflow-hidden touch-canvas">
+    <div className="relative h-dvh-screen w-full bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col font-sans select-none overflow-hidden touch-canvas">
       {/* Top Telemetry HUD */}
-      <div className="bg-slate-900/95 border-b border-indigo-500/40 backdrop-blur-md px-2.5 md:px-5 py-1.5 sm:py-2 landscape-slim-header flex flex-wrap items-center justify-between gap-1.5 md:gap-4 sticky top-0 z-40 shadow-xl">
+      <div className="bg-slate-900/95 border-b border-indigo-500/40 backdrop-blur-md px-2.5 md:px-5 py-1.5 sm:py-2 safe-top safe-x racing-landscape-hud flex flex-wrap items-center justify-between gap-1.5 md:gap-4 sticky top-0 z-40 shadow-xl">
         {/* Left: Rank & Lap / Slope */}
         <div className="flex items-center gap-2 md:gap-3">
           {/* Pause / Resume Button */}
@@ -1534,7 +1534,7 @@ export const RacingScreen: React.FC = () => {
         </div>
 
         {/* Touch Controls Cockpit (Pedal, Motor Assist, Brake, Left, Right) */}
-        <div className="relative z-30 bg-slate-950/95 border-t border-slate-800 p-2 sm:p-3 md:p-4 safe-bottom safe-x touch-canvas grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-4 items-center">
+        <div className="relative z-30 bg-slate-950/95 border-t border-slate-800 p-2 sm:p-3 md:p-4 safe-bottom safe-x touch-canvas racing-landscape-cockpit grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-4 items-center">
           {/* Steering Controls (Left & Right Buttons - 4 Cols) */}
           <div className="col-span-4 flex items-center gap-1.5 sm:gap-2">
             <button
@@ -1637,6 +1637,7 @@ export const RacingScreen: React.FC = () => {
             <button
               onMouseDown={handlePedalStart}
               onMouseUp={handlePedalEnd}
+              onMouseLeave={handlePedalEnd}
               onTouchStart={(e) => {
                 e.preventDefault();
                 handlePedalStart();
@@ -1645,11 +1646,12 @@ export const RacingScreen: React.FC = () => {
                 e.preventDefault();
                 handlePedalEnd();
               }}
+              onTouchCancel={handlePedalEnd}
               onClick={() => {
                 handlePedalStart();
                 setTimeout(handlePedalEnd, 400);
               }}
-              className={`w-full py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 shadow-xl min-h-[58px] cursor-pointer ${
+              className={`w-full py-3 sm:py-4 md:py-5 rounded-2xl font-black text-xs md:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 shadow-xl min-h-[52px] sm:min-h-[58px] cursor-pointer ${
                 isPedaling
                   ? 'bg-amber-400 text-slate-950 ring-4 ring-amber-300/50 shadow-amber-400/50 scale-[0.98]'
                   : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950 shadow-amber-500/30'

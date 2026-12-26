@@ -86,6 +86,38 @@
     transform: scale(0.9);
     transform-origin: top center;
   }
+
+  /* Fullscreen Arcade Racing Mode in Mobile Landscape */
+  .racing-landscape-hud {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: rgba(15, 23, 42, 0.72) !important;
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 0.25rem !important;
+  }
+
+  .racing-landscape-cockpit {
+    position: absolute !important;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: transparent !important;
+    border-top: none !important;
+    pointer-events: none;
+    padding-top: 0.25rem !important;
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .racing-landscape-cockpit button {
+    pointer-events: auto;
+    min-height: 46px !important;
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.45rem !important;
+    opacity: 0.9;
+    backdrop-filter: blur(6px);
+  }
 }
 
 @keyframes dash {
