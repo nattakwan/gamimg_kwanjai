@@ -37,6 +37,10 @@ import { useGameState } from '../../context/GameStateContext';
 import { Character3DViewer } from '../character/Character3DViewer';
 import { Bike3DViewer } from '../garage/Bike3DViewer';
 import { MOTOR_CATALOG, MotorSpec, MotorVoltageRating } from '../../types/game';
+import {
+  computeCustomBatteryPack,
+  getMaxParallelForSeries,
+} from '../../engine/batteryPackBuilder';
 
 const playTone = (freq: number, type: OscillatorType = 'sine', duration: number = 0.15) => {
   try {
@@ -160,7 +164,11 @@ export const BikeGarageScreen: React.FC = () => {
     state.bikeSetup?.tireType || 'slick_street'
   );
 
-  // Battery Selection (Instant 1-Click Installation)
+  // Battery Selection (Quick Presets vs Custom S × P Builder)
+  const [packMode, setPackMode] = useState<'preset' | 'custom'>('preset');
+  const [customSeries, setCustomSeries] = useState<number>(4);
+  const [customParallel, setCustomParallel] = useState<number>(2);
+
   const [selectedPackId, setSelectedPackId] = useState<string>(() => {
     if (selectedMotor.ratedVoltage === 24) return 'pack_8s1p_24v';
     if (selectedMotor.ratedVoltage === 6) return 'pack_2s4p_6v';
@@ -176,8 +184,50 @@ export const BikeGarageScreen: React.FC = () => {
   // Toast Feedback
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
-  const selectedPack =
+  const customPackCalc = computeCustomBatteryPack(
+    customSeries,
+    customParallel,
+    selectedMotor.ratedVoltage
+  );
+
+  const presetPack =
     GARAGE_PACKS.find((p) => p.id === selectedPackId) || GARAGE_PACKS[1];
+
+  const selectedPack: GaragePack =
+    packMode === 'custom'
+      ? {
+          id: `custom_${customPackCalc.series}s${customPackCalc.parallel}p`,
+          code: customPackCalc.code,
+          name: `แพ็กต่อเอง (${customPackCalc.code})`,
+          circuitTag: customPackCalc.topologyLabelTh,
+          nominalVoltage: customPackCalc.nominalVoltage,
+          capacityMah: customPackCalc.capacityMah,
+          seriesCount: customPackCalc.series,
+          parallelCount: customPackCalc.parallel,
+          totalCells: customPackCalc.totalCells,
+          internalResistance: customPackCalc.internalResistanceOhm,
+          tagline: customPackCalc.statusTh,
+          recommendedForMotorVoltage: selectedMotor.ratedVoltage,
+        }
+      : presetPack;
+
+  const applyCustomTopology = (nextS: number, nextP: number) => {
+    const safeS = Math.max(1, Math.min(8, nextS));
+    const maxP = getMaxParallelForSeries(safeS);
+    const safeP = Math.max(1, Math.min(maxP, nextP));
+    setCustomSeries(safeS);
+    setCustomParallel(safeP);
+    const calc = computeCustomBatteryPack(safeS, safeP, selectedMotor.ratedVoltage);
+    if (calc.compatibility === 'overvoltage') {
+      playTone(180, 'sawtooth', 0.3);
+      setIsBatteryInstalled(false);
+      setInstallationError(calc.statusTh);
+    } else {
+      playTone(560, 'sine', 0.08);
+      setIsBatteryInstalled(true);
+      setInstallationError(null);
+    }
+  };
 
   // Engineering Compatibility Logic
   const isVoltageMatch = selectedPack.nominalVoltage === selectedMotor.ratedVoltage;
@@ -627,7 +677,177 @@ export const BikeGarageScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Pack Options List (Visual Cards with Instant 1-Click Installation) */}
+            {/* Mode Switcher: Quick Presets vs Custom S × P Battery Builder */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+              <button
+                onClick={() => {
+                  playTone(500, 'sine', 0.07);
+                  setPackMode('preset');
+                  setIsBatteryInstalled(presetPack.nominalVoltage <= selectedMotor.ratedVoltage);
+                  setInstallationError(
+                    presetPack.nominalVoltage > selectedMotor.ratedVoltage
+                      ? `อันตราย! แรงดันแบตเตอรี่ (${presetPack.nominalVoltage}V) เกินพิกัดมอเตอร์ (${selectedMotor.ratedVoltage}V)`
+                      : null
+                  );
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-black transition cursor-pointer ${
+                  packMode === 'preset'
+                    ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                📦 ชุดแนะนำ (3 แบบ)
+              </button>
+              <button
+                onClick={() => {
+                  playTone(620, 'sine', 0.08);
+                  setPackMode('custom');
+                  applyCustomTopology(customSeries, customParallel);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-black transition cursor-pointer ${
+                  packMode === 'custom'
+                    ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                🔧 ต่อแพ็กเอง (S × P)
+              </button>
+            </div>
+
+            {packMode === 'custom' ? (
+              /* Interactive Custom 8-Cell Series (S) × Parallel (P) Battery Builder */
+              <div className="bg-slate-50 rounded-2xl p-3.5 border border-sky-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black text-slate-900">
+                      ต่อวงจรแบตเตอรี่เอง: <span className="text-sky-700 font-mono">{customPackCalc.code}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">{customPackCalc.topologyLabelTh}</div>
+                  </div>
+                  <span className="text-[10px] font-mono font-black px-2 py-1 rounded-full bg-white border border-slate-200 text-slate-700">
+                    ใช้ {customPackCalc.totalCells}/8 ก้อน
+                  </span>
+                </div>
+
+                {/* S (Series) & P (Parallel) Steppers */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div className="text-[10px] font-bold text-rose-700 mb-1.5">
+                      อนุกรม (Series = เพิ่มโวลต์ V)
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => applyCustomTopology(customSeries - 1, customParallel)}
+                        disabled={customSeries <= 1}
+                        className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 font-black text-slate-800 cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="font-mono font-black text-base text-slate-900">
+                        {customPackCalc.series}S
+                      </span>
+                      <button
+                        onClick={() => applyCustomTopology(customSeries + 1, customParallel)}
+                        disabled={customSeries >= 8}
+                        className="w-8 h-8 rounded-lg bg-rose-100 hover:bg-rose-200 disabled:opacity-35 font-black text-rose-800 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div className="text-[10px] font-bold text-sky-700 mb-1.5">
+                      ขนาน (Parallel = เพิ่ม mAh & ลด R)
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => applyCustomTopology(customSeries, customParallel - 1)}
+                        disabled={customParallel <= 1}
+                        className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 font-black text-slate-800 cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="font-mono font-black text-base text-slate-900">
+                        {customPackCalc.parallel}P
+                      </span>
+                      <button
+                        onClick={() => applyCustomTopology(customSeries, customParallel + 1)}
+                        disabled={customParallel >= getMaxParallelForSeries(customSeries)}
+                        className="w-8 h-8 rounded-lg bg-sky-100 hover:bg-sky-200 disabled:opacity-35 font-black text-sky-800 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Visual S × P Cell Matrix */}
+                <div className="bg-slate-900 rounded-xl p-2.5 border border-slate-700 overflow-x-auto">
+                  <div className="flex flex-col gap-1.5 items-center">
+                    {Array.from({ length: customPackCalc.parallel }).map((_, rowIdx) => (
+                      <div key={rowIdx} className="flex items-center gap-1">
+                        <span className="text-[9px] font-mono text-sky-300 mr-1">P{rowIdx + 1}</span>
+                        {Array.from({ length: customPackCalc.series }).map((__, colIdx) => (
+                          <React.Fragment key={colIdx}>
+                            <div className="px-1.5 py-1 rounded bg-emerald-500/20 border border-emerald-400/70 text-[9px] font-mono font-bold text-emerald-200 flex items-center gap-0.5">
+                              <span>🔋</span>
+                              <span>3V</span>
+                            </div>
+                            {colIdx < customPackCalc.series - 1 && (
+                              <span className="text-[10px] font-black text-rose-400">→</span>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live 4-Metric Electrical Meter (V, mAh, R_int, V_load & Heat Loss) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                  <div className="bg-white p-2 rounded-xl border border-slate-200">
+                    <div className="text-[9px] text-slate-500 font-bold">แรงดัน (V_nom)</div>
+                    <div className="font-mono font-black text-sm text-slate-900">
+                      {customPackCalc.nominalVoltage.toFixed(1)}V
+                    </div>
+                  </div>
+                  <div className="bg-white p-2 rounded-xl border border-slate-200">
+                    <div className="text-[9px] text-slate-500 font-bold">ความจุ (mAh)</div>
+                    <div className="font-mono font-black text-sm text-sky-700">
+                      {customPackCalc.capacityMah.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white p-2 rounded-xl border border-slate-200">
+                    <div className="text-[9px] text-slate-500 font-bold">ต้านทาน (R_int)</div>
+                    <div className="font-mono font-black text-sm text-amber-700">
+                      {customPackCalc.internalResistanceOhm.toFixed(3)} Ω
+                    </div>
+                  </div>
+                  <div className="bg-white p-2 rounded-xl border border-slate-200">
+                    <div className="text-[9px] text-slate-500 font-bold">แรงดันจ่ายจริง</div>
+                    <div className="font-mono font-black text-sm text-emerald-700">
+                      {customPackCalc.loadedVoltageV.toFixed(1)}V
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Compatibility Banner */}
+                <div
+                  className={`p-2.5 rounded-xl text-[11px] font-bold border ${
+                    customPackCalc.compatibility === 'match'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : customPackCalc.compatibility === 'overvoltage'
+                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                      : 'bg-amber-50 border-amber-300 text-amber-800'
+                  }`}
+                >
+                  {customPackCalc.compatibility === 'match' ? '✅ ' : customPackCalc.compatibility === 'overvoltage' ? '🔥 ' : '⚠️ '}
+                  {customPackCalc.statusTh} (สูญเสียความร้อน {customPackCalc.heatLossW}W • {customPackCalc.cRate}C)
+                </div>
+              </div>
+            ) : (
+            /* Pack Options List (Visual Cards with Instant 1-Click Installation) */
             <div className="space-y-2.5">
               {GARAGE_PACKS.map((pack) => {
                 const isSelected = selectedPackId === pack.id;
@@ -686,6 +906,7 @@ export const BikeGarageScreen: React.FC = () => {
                 );
               })}
             </div>
+            )}
 
             {/* Vocational Strategy Callout (Visual Tip) */}
             <div className="bg-sky-50/80 p-3 rounded-xl border border-sky-200 text-xs">

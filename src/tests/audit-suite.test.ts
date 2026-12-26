@@ -20,6 +20,7 @@ import {
   type EbikeDynamicState,
 } from '../engine/ebikePhysics';
 import { getTrackBotProfiles } from '../engine/trackBotProfiles';
+import { computeCustomBatteryPack } from '../engine/batteryPackBuilder';
 
 interface TestResult {
   suite: string;
@@ -578,6 +579,22 @@ assert(
   'Heavy 24V Monster sinks/wheelspins on loose gravel and loses on MX Offroad Downhill 800m',
   `Player 24V ${downhill24.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...downhill24.botTimes).toFixed(2)}s`
 );
+
+// -------------------------------------------------------------
+// SUITE 7: Custom 8-Cell S × P Battery Pack Builder (Pedagogy)
+// -------------------------------------------------------------
+console.log('Running Suite 7: Custom 8-Cell S x P Battery Pack Builder...');
+const c8s1p = computeCustomBatteryPack(8, 1, 24);
+const c4s2p = computeCustomBatteryPack(4, 2, 12);
+const c2s4p = computeCustomBatteryPack(2, 4, 6);
+const cOver = computeCustomBatteryPack(8, 1, 12);
+const cClamp = computeCustomBatteryPack(4, 99, 12);
+
+assert(c8s1p.nominalVoltage === 24 && c8s1p.capacityMah === 2000 && c8s1p.compatibility === 'match', 'Pack Builder', '8S1P = 24V 2000mAh match for 24V motor', `got ${c8s1p.nominalVoltage}V ${c8s1p.capacityMah}mAh`);
+assert(c4s2p.nominalVoltage === 12 && c4s2p.capacityMah === 4000 && c4s2p.internalResistanceOhm < c8s1p.internalResistanceOhm, 'Pack Builder', '4S2P lowers R_int vs 8S1P', `R_int 4S2P=${c4s2p.internalResistanceOhm} vs 8S1P=${c8s1p.internalResistanceOhm}`);
+assert(c2s4p.nominalVoltage === 6 && c2s4p.capacityMah === 8000 && c2s4p.internalResistanceOhm < c4s2p.internalResistanceOhm, 'Pack Builder', '2S4P = 6V 8000mAh lowest R_int', `R_int=${c2s4p.internalResistanceOhm}`);
+assert(cOver.compatibility === 'overvoltage', 'Pack Builder', '8S1P (24V) on 12V motor triggers overvoltage danger', `got ${cOver.compatibility}`);
+assert(cClamp.totalCells <= 8 && cClamp.parallel === 2, 'Pack Builder', 'Clamps S*P <= 8 cell quota safely', `got ${cClamp.series}S${cClamp.parallel}P`);
 
 // -------------------------------------------------------------
 // SUMMARY & AUDIT OUTPUT
