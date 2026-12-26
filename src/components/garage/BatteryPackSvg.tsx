@@ -90,7 +90,8 @@ export function BatteryPackSvg({
   const firstRowY = 141;
   const secondRowY = firstRowY + ROW_PITCH;
   const lastRowY = firstRowY + (visualRows - 1) * ROW_PITCH;
-  const footerY = lastRowY + CELL_HEIGHT / 2 + 24;
+  const bottomRailY = secondRowY + 42;
+  const footerY = isSerpentine ? bottomRailY + 26 : lastRowY + CELL_HEIGHT / 2 + 24;
   const height = footerY + 44;
 
   const voltageText = `${nominalVoltage.toFixed(1)}V`;
@@ -704,9 +705,9 @@ export function BatteryPackSvg({
             );
           })}
 
-          {/* Right-side copper U-turn jumper connecting Row 1 last (+) down to Row 2 first (−) */}
+          {/* Right-side copper U-turn jumper connecting Row 1 last (+) down to Row 2 first (−) — tucked inside rightBusX so red wire never crosses */}
           {wire(
-            `M ${lastCellX - 2} ${firstRowY} H ${rightBusX - 10} Q ${rightBusX + 4} ${firstRowY} ${rightBusX + 4} ${firstRowY + 14} V ${secondRowY - 14} Q ${rightBusX + 4} ${secondRowY} ${rightBusX - 10} ${secondRowY} H ${lastCellX - 2}`,
+            `M ${lastCellX - 2} ${firstRowY} H ${rightBusX - 20} Q ${rightBusX - 8} ${firstRowY} ${rightBusX - 8} ${firstRowY + 12} V ${secondRowY - 12} Q ${rightBusX - 8} ${secondRowY} ${rightBusX - 20} ${secondRowY} H ${lastCellX - 2}`,
             '#b45309',
             COPPER,
             8,
@@ -723,11 +724,12 @@ export function BatteryPackSvg({
             );
           })}
 
-          {/* Positive output lead from Row 2 final cell (+) up to top-right (+ V_out) terminal */}
+          {/* Positive output lead from Row 2 final cell (+) routed cleanly along bottom rail up to (+ V_out) — ZERO wire crossings! */}
           {(() => {
             const finalPlusX = firstCellX + (topCount - bottomCount) * COLUMN_PITCH;
+            const dropX = Math.min(leftBusX, finalPlusX - 24);
             return wire(
-              `M ${finalPlusX + 2} ${secondRowY} H ${leftBusX - 14} Q ${leftBusX - 24} ${secondRowY} ${leftBusX - 24} ${secondRowY - 12} V ${terminalY + 34} Q ${leftBusX - 24} ${terminalY + 24} ${leftBusX - 12} ${terminalY + 24} H ${rightBusX} V ${terminalBottom}`,
+              `M ${finalPlusX + 2} ${secondRowY} H ${dropX + 12} Q ${dropX} ${secondRowY} ${dropX} ${secondRowY + 12} V ${bottomRailY - 12} Q ${dropX} ${bottomRailY} ${dropX + 12} ${bottomRailY} H ${rightBusX - 2} Q ${rightBusX + 10} ${bottomRailY} ${rightBusX + 10} ${bottomRailY - 12} V ${terminalBottom}`,
               '#e11d48',
               '#fda4af',
               8,
@@ -735,7 +737,7 @@ export function BatteryPackSvg({
           })()}
 
           {junction(leftBusX, firstRowY, GROUND)}
-          {junction(rightBusX, terminalY + 24, POSITIVE)}
+          {junction(rightBusX + 10, bottomRailY - 12, POSITIVE)}
 
           {/* Row 1 cells (left to right: #1..#topCount) */}
           {Array.from({ length: topCount }, (_, i) =>
