@@ -213,6 +213,8 @@ function stepBikeSuspension(
 // ─── Cyclist Parts & IK Interface ──────────────────────────────────────────
 
 interface CyclistParts {
+  fitRiggedBike: (model: THREE.Group) => void;
+  wheelRadius: number;
   mountEmber: (asset: Awaited<ReturnType<typeof loadEmber>>) => () => void;
   group: THREE.Group;
   rollPivot: THREE.Group;
@@ -1184,6 +1186,14 @@ function createCyclist(
   let animTime = 0;
 
   // DeepSeek V4 Pro Full Organic Cyclist Kinematics, Weight Shift & Two-Bone IK Update
+  let bikeRig: { front: THREE.Object3D; rear: THREE.Object3D; crank: THREE.Object3D } | undefined;
+  let hasGlbRider = false;
+  function alignBikeRider() {
+    if (!bikeRig) return;
+    pelvisBasePos.set(0, 1.032, -0.303);
+    handGloveL.position.set(.273, hasGlbRider ? .033 : 0, hasGlbRider ? -.043 : 0);
+    handGloveR.position.set(-.273, handGloveL.position.y, handGloveL.position.z);
+  }
   const updateKinematics = (
     crankAngle: number,
     speedMps: number,
@@ -1191,6 +1201,11 @@ function createCyclist(
     slopePercent: number = 0,
     isBraking: boolean = false
   ) => {
+    if (bikeRig) {
+      bikeRig.front.rotation.x = frontWheel.rotation.x;
+      bikeRig.rear.rotation.x = rearWheel.rotation.x;
+      bikeRig.crank.rotation.x = crankAngle - Math.PI / 2;
+    }
     animTime += dt;
     const activity = THREE.MathUtils.clamp(speedMps / 3.0, 0.0, 1.0);
     const s = Math.sin(crankAngle);
@@ -1376,6 +1391,27 @@ function createCyclist(
   rollPivot.add(brakeParticles);
 
   return {
+    wheelRadius: .34,
+    fitRiggedBike(model) {
+      const front = model.getObjectByName('Front_Wheel');
+      const rear = model.getObjectByName('Rear_Wheel');
+      const crank = model.getObjectByName('Crankset');
+      if (!front || !rear || !crank) throw Error('Bicycle wheel or crank pivot missing');
+      bikeRig = { front, rear, crank };
+      this.wheelRadius = .365;
+      model.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = true; });
+      frameGroup.children.forEach(o => { o.visible = false; });
+      frameGroup.add(model);
+      steerPivot.visible = rearWheel.visible = crankGroup.visible = false;
+      // Keep the hidden pedal targets in the IK hierarchy, aligned with the GLB.
+      crankGroup.position.copy(crank.position);
+      leftPedal.position.set(.173, .157, 0);
+      rightPedal.position.set(-.173, -.157, 0);
+      barGroup.children.forEach(o => { o.visible = o === handGloveL || o === handGloveR; });
+      rollPivot.add(barGroup);
+      barGroup.position.set(0, 1.107, .408);
+      alignBikeRider();
+    },
     mountEmber(asset) {
       const limbs = {
         Arm_L: leftUpperArm, Arm_R: rightUpperArm,
@@ -1399,10 +1435,14 @@ function createCyclist(
       // Seat top is at 0.9275 m. Ember's shorts extend 0.076 m below the hips.
       const previousHeight = pelvisBasePos.y;
       pelvisBasePos.y = 0.998;
+      hasGlbRider = true;
+      alignBikeRider();
       return () => {
         pelvisBasePos.y = previousHeight;
+        hasGlbRider = false;
         unmount();
         hands.forEach((hand, i) => hand.position.copy(originalPositions[i]));
+        alignBikeRider();
       };
     },
     group,
@@ -1607,7 +1647,8 @@ export class Racing3DRenderer {
     container: HTMLDivElement,
     trackId: string,
     gameTrackLength: number,
-    laps: number = 1
+    laps: number = 1,
+    private playerBike: 'porter' | 'lumen' | 'ridge' | 'city' = 'porter'
   ) {
     this.container = container;
     this.gameTrackLength = gameTrackLength;
@@ -3502,7 +3543,7 @@ export class Racing3DRenderer {
 
           // Equip realistic custom e-bike on ALL racers across all race tracks
           this.cyclists.forEach((cyclist, id) => {
-            this.equipCustomBike(cyclist, id === 'player');
+            if (id !== 'player' || this.playerBike === 'porter') this.equipCustomBike(cyclist, id === 'player');
           });
         },
         undefined,
@@ -3560,7 +3601,16 @@ export class Racing3DRenderer {
     const cyclist = createCyclist(name, jerseyColor, bikeColor, isPlayer, this.glowTex, this.tireTreadTex, this.toonGradientMap, character);
 
     // If custom 3D model is loaded, equip on every racer entering the track
-    if (this.customBikeModel) {
+    if (isPlayer && this.playerBike !== 'porter') {
+      new GLTFLoader().loadAsync('/models/' + this.playerBike + '.glb').then(({scene}) => {
+        if (this.cyclists.get(id) === cyclist) cyclist.fitRiggedBike(scene);
+      }).catch(error => {
+        if (this.cyclists.get(id) !== cyclist) return;
+        console.warn('Selected bicycle unavailable', error);
+        this.playerBike = 'porter';
+        if (this.customBikeModel) this.equipCustomBike(cyclist, true, bikeColor);
+      });
+    } else if (this.customBikeModel) {
       this.equipCustomBike(cyclist, isPlayer, bikeColor);
     }
 
@@ -3725,12 +3775,12 @@ export class Racing3DRenderer {
       // 3. DeepSeek V4 Pro Rolling Kinematics: Pedaling crank cadence linked to ground speed
       // omega_c = v / (i_g * r_w) with i_g = 2.85 gear ratio, r_w = 0.34m wheel radius
       if (racer.isPedaling && racer.speedMps > 0.4) {
-        const crankCadence = racer.speedMps / (2.85 * 0.34);
+        const crankCadence = racer.speedMps / (2.85 * cyclist.wheelRadius);
         cyclist.crankGroup.rotation.x += crankCadence * dt;
       }
 
       // 4. Pure Rolling without slip: wheel angular velocity omega_w = v / r_w
-      const wheelSpeed = racer.speedMps / 0.34;
+      const wheelSpeed = racer.speedMps / cyclist.wheelRadius;
       cyclist.frontWheel.rotation.x += wheelSpeed * dt;
       cyclist.rearWheel.rotation.x += wheelSpeed * dt;
 

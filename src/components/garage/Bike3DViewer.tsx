@@ -21,6 +21,7 @@ import {
 } from '../../racing3d/graphicsEnhancements';
 
 interface Bike3DViewerProps {
+  modelId?: 'porter' | 'lumen' | 'ridge' | 'city';
   frameColor: string;
   motorVoltage: number;
   batteryPackName?: string;
@@ -28,6 +29,7 @@ interface Bike3DViewerProps {
 }
 
 export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
+  modelId = 'porter',
   frameColor,
   motorVoltage,
   batteryPackName = '4S 2P (12V 4,000mAh)',
@@ -63,6 +65,14 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
     camera.position.set(0, 0.46, 2.35);
     camera.lookAt(0, 0.06, 0);
+    function fitRiggedBikeView() {
+      if (modelId === 'porter') return;
+      // Fit the full wheelbase at the widest turntable angle.
+      const distance = Math.max(2.65, 3.68 / camera.aspect);
+      camera.position.set(0, .21 + distance * .16, distance);
+      camera.lookAt(0, .21, 0);
+    }
+    fitRiggedBikeView();
 
     // 3. WebGL Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -319,7 +329,8 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
 
     // 6. Try to load custom Blender/glTF GLB model first
     const gltfLoader = new GLTFLoader();
-    const candidatePaths = [
+    let closed = false;
+    const candidatePaths = modelId !== 'porter' ? ['/models/' + modelId + '.glb'] : [
       '/assets/models/porter_ebike_concept__lumelectrics.glb',
       '/assets/models/ebike.glb',
       '/assets/models/E_BYCLYCE.glb',
@@ -329,6 +340,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
     let isLoaded = false;
 
     const tryLoadGlb = (index: number) => {
+      if (closed) return;
       if (index >= candidatePaths.length) {
         if (!isLoaded) {
           const proceduralBike = buildProceduralBike();
@@ -343,12 +355,13 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
       gltfLoader.load(
         path,
         (gltf) => {
-          if (isLoaded) return;
+          if (closed || isLoaded) return;
           isLoaded = true;
 
           const model = gltf.scene;
 
           // 1. Initial bounding box
+          if (modelId !== 'porter') model.rotation.y = Math.PI / 2;
           const initialBox = new THREE.Box3().setFromObject(model);
           const initialSize = initialBox.getSize(new THREE.Vector3());
           const maxDim = Math.max(initialSize.x, initialSize.y, initialSize.z);
@@ -476,12 +489,20 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
       const newW = container.clientWidth || 540;
       const newH = container.clientHeight || 380;
       camera.aspect = newW / newH;
+      fitRiggedBikeView();
       camera.updateProjectionMatrix();
       renderer.setSize(newW, newH);
     });
     ro.observe(container);
 
     return () => {
+      closed = true;
+      rootGroup.traverse(node => {
+        if (node instanceof THREE.Mesh) {
+          node.geometry.dispose();
+          for (const mat of [node.material].flat()) mat.dispose();
+        }
+      });
       cancelAnimationFrame(animId);
       ro.disconnect();
       domEl.removeEventListener('mousedown', onMouseDown);
@@ -495,7 +516,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
       renderer.dispose();
       scene.clear();
     };
-  }, [frameColor, motorVoltage]);
+  }, [frameColor, motorVoltage, modelId]);
 
   return (
     <div className={`relative w-full h-full min-h-[320px] flex flex-col justify-end select-none ${className}`}>

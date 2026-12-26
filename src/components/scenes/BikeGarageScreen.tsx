@@ -158,6 +158,7 @@ export const BikeGarageScreen: React.FC = () => {
   const [frameType] = useState<string>(
     state.bikeSetup?.frameType || 'lightning_cruiser'
   );
+  const modelId = state.bikeSetup?.modelId ?? state.bike?.modelId ?? 'porter';
   const [frameColor] = useState<string>(
     state.bikeSetup?.frameColor || '#06b6d4'
   );
@@ -550,9 +551,20 @@ export const BikeGarageScreen: React.FC = () => {
 
               {/* Right Stage (8 Cols): 3D Bicycle Viewer (100% Unobstructed Full Bike View) */}
               <div className="sm:col-span-8 flex flex-col items-center justify-between bg-gradient-to-b from-white via-slate-50/50 to-sky-50/30 rounded-2xl border border-slate-200/80 p-2 shadow-inner relative overflow-hidden min-h-[320px]">
+                <div role="group" aria-label="เลือกจักรยาน" className="relative z-10 grid w-full grid-cols-2 xl:grid-cols-4 items-center gap-1.5 p-1">
+                  <span className="col-span-full text-xs font-bold text-slate-700">เลือกจักรยาน</span>
+                  {(['porter','lumen','ridge','city'] as const).map(id => (
+                    <button key={id} type="button" aria-pressed={modelId === id}
+                      onClick={() => updateBikeSetup({ modelId: id })}
+                      className={`min-h-10 min-w-[84px] flex-1 rounded-xl px-1 text-xs font-black transition ${modelId === id ? 'bg-indigo-700 text-white shadow-md' : 'bg-white text-slate-700 border border-slate-300'}`}>
+                      {modelId === id && '✓ '}{id === 'city' ? 'TIER City' : id === 'ridge' ? 'RIDGE MTB' : id === 'lumen' ? 'LUMEN Neon' : 'Porter'}
+                    </button>
+                  ))}
+                </div>
                 {/* 3D E-Bike Canvas (Clear view from handlebar to tires) */}
                 <div className="w-full flex-1 flex items-center justify-center relative">
                   <Bike3DViewer
+                    modelId={modelId}
                     frameColor={frameColor}
                     motorVoltage={selectedMotor.ratedVoltage}
                     batteryPackName={isBatteryInstalled ? selectedPack.name : undefined}

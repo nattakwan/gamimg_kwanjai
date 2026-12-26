@@ -685,7 +685,8 @@ export const RacingScreen: React.FC = () => {
       container3dRef.current,
       trackId,
       totalTrackLength,
-      totalLaps
+      totalLaps,
+      state.bikeSetup?.modelId ?? state.bike?.modelId ?? 'porter'
     );
     renderer3dRef.current = renderer;
     setEmber(false);

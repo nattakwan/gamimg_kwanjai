@@ -271,6 +271,7 @@ export const MOTOR_CATALOG: Record<string, MotorSpec> = {
 };
 
 export interface BikeSetup {
+  modelId?: 'porter' | 'lumen' | 'ridge' | 'city';
   frameId?: string;
   frameName?: string;
   weightKg?: number;
