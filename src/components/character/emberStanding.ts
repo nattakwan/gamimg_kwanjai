@@ -4,15 +4,15 @@ import type { CharacterState } from '../../types/game';
 
 export type GlbCharacterId = 'ember' | 'kwanjai' | 'alis' | 'bigbo';
 
-export function getGlbCharacterId(char?: Partial<CharacterState> | null): GlbCharacterId | null {
-  if (!char) return null;
+export function getGlbCharacterId(char?: Partial<CharacterState> | null): GlbCharacterId {
+  if (!char) return 'kwanjai';
   if (char.ember) return 'ember';
   const isGirl = char.gender === 'cadet_girl' || char.bodyType === 'girl';
   const outfitType = char.jacketStyle || 'adventurer_shirt';
   if (isGirl && (outfitType === 'tech_hoodie' || char.archetype === 'tech_girl')) return 'kwanjai';
   if (char.archetype === 'professor' || outfitType === 'tweed_professor') return 'bigbo';
   if (char.archetype === 'adventurer' || (!isGirl && outfitType === 'adventurer_shirt')) return 'alis';
-  return null;
+  return 'kwanjai';
 }
 
 export function getGlbPreviewUrl(id: GlbCharacterId): string {

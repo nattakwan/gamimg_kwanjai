@@ -16,19 +16,21 @@ import {
 const STORAGE_KEY = 'battery_quest_academy_state_v1';
 
 const INITIAL_CHARACTER: CharacterState = {
-  name: 'กัปตันสายฟ้า',
-  avatarId: 'cadet_leo',
-  gender: 'cadet_boy',
-  bodyType: 'boy',
-  hairStyle: 'spiky',
-  hairColor: '#f59e0b',
-  skinTone: '#fed7aa',
-  jacketStyle: 'speed_jumpsuit',
-  trousersStyle: 'cargo_tech',
-  gogglesStyle: 'cyber_visor',
-  outfitColor: '#0284c7',
-  suitColor: '#0284c7',
+  name: 'ขวัญใจ (Kwanjai)',
+  avatarId: 'kwanjai_tech',
+  archetype: 'tech_girl',
+  gender: 'cadet_girl',
+  bodyType: 'girl',
+  hairStyle: 'ponytail',
+  hairColor: '#1e293b',
+  skinTone: '#fde6c4',
+  jacketStyle: 'tech_hoodie',
+  trousersStyle: 'sleek_racer',
+  gogglesStyle: 'none',
+  outfitColor: '#0ea5e9',
+  suitColor: '#0ea5e9',
   helmetStyle: 'aerodynamic',
+  ember: false,
   title: 'นักเรียนฝึกหัด (Cadet Novice)',
 };
 
