@@ -52,4 +52,9 @@ Always follow these principles when distributing or recommending work among mode
    - Keep AI bots competitive (98%–104% of an optimal pack) and enforce real electrical trade-offs (1P capacity drain on endurance tracks, undervoltage torque penalty on steep climbs) so wrong battery choices genuinely lose.
    - Never spoil the exact winning battery preset in `RacePrepScreen`; show objective track engineering metrics and provide structured root-cause electrical diagnosis in `RaceResultsScreen` (`src/engine/raceDiagnosis.ts`).
 
+10. **Wheel-to-Ground Contact & Spring-Damper Suspension Standard**:
+   - Always anchor bike roots so the lowest point of both tires (`wheelCenterY - tireOuterRadius`) sits flush on the road surface (`y = roadY`, zero floating gap) and project a dark contact shadow (`y = roadY + 0.015`) directly under both wheels.
+   - When compressing front/rear suspension, move the **sprung chassis/rider group downward** (`-compression`) rather than lifting the wheels off the ground; keep wheel hubs planted on `roadY` unless genuinely airborne over a jump ramp.
+   - Drive chassis heave, brake dive, and terrain vibration via a damped spring-damper (`k`, `c`, `dt`-clamped) scaled by speed and track surface roughness (smooth asphalt vs. MX offroad gravel), with subtle speed-damped chase-camera micro-shake.
+
 

@@ -169,6 +169,46 @@ function getTrackPoints(trackId: string): THREE.Vector3[] {
   ];
 }
 
+// ─── Symplectic Spring-Damper Bike Suspension Solver (DeepSeek V4 Pro + Codex) ──
+
+function stepBikeSuspension(
+  z: number,
+  dz: number,
+  terrain: number,
+  prevTerrain: number,
+  dt: number,
+  roughnessGain: number
+): [number, number, number] {
+  const h = Math.min(Math.max(dt, 0.001), 1 / 60);
+  const k = 155.0; // Spring stiffness (N/m)
+  const c = 19.5;  // Damping coefficient (N·s/m)
+  const m = 1.0;   // Normalized sprung mass
+  const zMax = 0.068; // Max travel (68mm)
+
+  const alpha = Math.min(1.0, h * 14.0);
+  const filteredTerrain = (1 - alpha) * prevTerrain + alpha * terrain;
+  const terrainVel = (filteredTerrain - prevTerrain) / h;
+
+  const ratio = z / zMax;
+  const stopK = k * (1.0 + 18.0 * Math.max(0.0, Math.min(1.0, ratio - 0.72)));
+  const springForce = stopK * z;
+  const damperForce = c * (dz + roughnessGain * terrainVel);
+
+  const accel = -(springForce + damperForce) / m;
+  let newDz = dz + accel * h;
+  let newZ = z + newDz * h;
+
+  if (newZ > zMax) {
+    newZ = zMax;
+    newDz = Math.min(0.0, newDz);
+  } else if (newZ < -0.012) {
+    newZ = -0.012;
+    newDz = Math.max(0.0, newDz);
+  }
+
+  return [newZ, newDz, filteredTerrain];
+}
+
 // ─── Cyclist Parts & IK Interface ──────────────────────────────────────────
 
 interface CyclistParts {
@@ -177,6 +217,10 @@ interface CyclistParts {
   rollPivot: THREE.Group;
   steerPivot: THREE.Group;
   forkSuspensionGroup: THREE.Group;
+  suspZ: number;
+  suspDz: number;
+  suspPrevTerrain: number;
+  suspPitch: number;
   pelvisGroup: THREE.Group;
   torsoGroup: THREE.Group;
   headGroup: THREE.Group;
@@ -1168,11 +1212,8 @@ function createCyclist(
     torsoGroup.position.set(torsoLateral, 0.06, 0.02);
     torsoGroup.rotation.set(torsoPitch, torsoYaw, torsoRoll, 'YXZ');
 
-    // 3. Telescopic Suspension Compression & Brake Dive
-    const brakeDive = isBraking ? 0.032 : 0.0;
-    const bumpVibe = activity > 0.1 ? Math.sin(crankAngle * 3.5) * 0.006 * activity : 0.0;
-    const targetSuspension = THREE.MathUtils.clamp(brakeDive + bumpVibe, 0.0, 0.045);
-    forkSuspensionGroup.position.set(0, targetSuspension * 0.985, -targetSuspension * 0.174);
+    // 3. Keep front wheel planted flush on road (chassis suspension handled by Spring-Damper on rollPivot)
+    forkSuspensionGroup.position.set(0, 0, 0);
 
     // 4. Head & Neck Gaze Stabilization + Cute Corner-Apex Side-Glance & Wind-Flutter Hair
     const totalPitch = pelvicPitch + (torsoPitch - torsoBaseLean);
@@ -1351,6 +1392,10 @@ function createCyclist(
     rollPivot,
     steerPivot,
     forkSuspensionGroup,
+    suspZ: 0,
+    suspDz: 0,
+    suspPrevTerrain: 0,
+    suspPitch: 0,
     pelvisGroup,
     torsoGroup,
     headGroup,
@@ -3574,8 +3619,42 @@ export class Racing3DRenderer {
       const cyclist = this.cyclists.get(racer.id)!;
       const { position, tangent, normal } = this.getTrackPosition(racer.z, racer.x);
 
-      // Position cyclist on elevated road
+      // Position cyclist flush on road surface (-0.045m grounding eliminates floating tire gap)
       cyclist.group.position.copy(position);
+      cyclist.group.position.y -= 0.045;
+
+      // Step Spring-Damper Suspension & Terrain Roughness Vibration (DeepSeek V4 Pro + Codex)
+      const isOffroadTrack = this.trackId === 'offroad_downhill';
+      const isHillTrack = this.trackId === 'hill_climb';
+      const roughAmp = isOffroadTrack ? 0.052 : isHillTrack ? 0.020 : 0.008;
+      const speedFactor = THREE.MathUtils.clamp(racer.speedMps / 10.0, 0, 1.35);
+      const terrainWave =
+        (Math.sin(racer.z * 1.85) * 0.65 +
+          Math.sin(racer.z * 4.7 + 1.3) * 0.35 +
+          (isOffroadTrack ? Math.sin(racer.z * 9.2) * 0.25 : 0)) *
+        roughAmp *
+        speedFactor;
+      const brakeLoad = racer.isBraking && racer.speedMps > 1.0 ? 0.026 : 0.0;
+      const [nextZ, nextDz, nextTerrain] = stepBikeSuspension(
+        cyclist.suspZ,
+        cyclist.suspDz,
+        terrainWave + brakeLoad,
+        cyclist.suspPrevTerrain,
+        dt,
+        isOffroadTrack ? 0.85 : 0.45
+      );
+      cyclist.suspZ = nextZ;
+      cyclist.suspDz = nextDz;
+      cyclist.suspPrevTerrain = nextTerrain;
+
+      // Apply downward sprung compression & brake-dive / accel-squat pitch
+      cyclist.rollPivot.position.y = -cyclist.suspZ;
+      const targetPitch =
+        (racer.isBraking && racer.speedMps > 1.0 ? 0.045 : 0) -
+        (racer.isPedaling && racer.speedMps > 1.5 ? 0.022 : 0) +
+        cyclist.suspDz * 0.08;
+      cyclist.suspPitch += (targetPitch - cyclist.suspPitch) * (1 - Math.exp(-12.0 * dt));
+      cyclist.rollPivot.rotation.x = THREE.MathUtils.clamp(cyclist.suspPitch, -0.06, 0.07);
 
       // Orient smoothly forward along road tangent (rock-solid orientation, never flips or inverts)
       const lookTarget = position.clone().add(tangent);
@@ -3808,10 +3887,17 @@ export class Racing3DRenderer {
 
       this.camera.position.copy(this.smoothCamPos);
 
-      // 5. Subtle camera micro-shake at high speed + collision impact impulse
-      const highSpeedShake = 0.012 * speed01 * speed01;
-      let totalShakeX = (Math.random() - 0.5) * highSpeedShake;
-      let totalShakeY = (Math.random() - 0.5) * highSpeedShake;
+      // 5. Subtle smooth terrain-coupled camera micro-shake + collision impact impulse
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const suspShake =
+        !prefersReducedMotion && playerCyclist
+          ? THREE.MathUtils.clamp(playerCyclist.suspDz * 0.022, -0.018, 0.018)
+          : 0;
+      const highSpeedShake = prefersReducedMotion ? 0 : 0.008 * speed01 * speed01;
+      let totalShakeX = Math.sin(this.elapsedTime * 27.0) * highSpeedShake;
+      let totalShakeY = Math.cos(this.elapsedTime * 33.0) * highSpeedShake + suspShake;
 
       if (this.cameraShake > 0.005) {
         totalShakeX += (Math.random() - 0.5) * this.cameraShake * 0.45;
