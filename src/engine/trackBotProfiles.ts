@@ -2,15 +2,16 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Single-source-of-truth per-track AI bot specs & physics profiles.
- * Calibrated directly against RacingScreen.tsx player physics:
- * - Player 24V + Motor + Sprint ≈ 1,040W (cruises to #1)
- * - Player 24V + Motor (no sprint) ≈ 910W (wins #1 cleanly)
- * - Player 12V + Motor + Sprint ≈ 650–700W (podium fight #2–#3, upgrades to 24V for #1)
- * - Player Wrong Battery / Undervoltage / Dead Battery ≈ 115–300W (loses #4 -> learns why!)
+ * Single-source-of-truth per-track AI bot specs & physics configurations.
+ * Driven through the EXACT SAME `stepEbikePhysics()` solver as the player (Codex Lead Architecture):
+ * - Bots use real motor/battery combinations (`6V Eco`, `12V Sport`, `24V Monster`)
+ * - Reaction delays (`0.35s / 0.55s / 0.75s`) and throttle efficiencies (`0.78–0.88`)
+ *   ensure players who pick a track-appropriate battery + enable Motor (`KeyE`) WIN #1,
+ *   while mismatched setups (e.g., 6V on +16% hill, or 24V 8S1P draining out on 1,200m endurance) lose!
  */
 
 import type { GlbCharacterId } from '../components/character/emberStanding';
+import type { MotorVoltageRating } from '../types/game';
 
 export interface TrackBotProfile {
   readonly glbId: GlbCharacterId;
@@ -21,10 +22,14 @@ export interface TrackBotProfile {
   readonly batterySpecLabel: string;
   readonly motorRatingLabel: string;
   readonly topSpeedKmh: number;
-  readonly flatWatts: number;
-  readonly climbWatts: number;
-  readonly flatCapN: number;
-  readonly climbCapN: number;
+  // Unified Newtonian physics parameters for `stepEbikePhysics`
+  readonly motorRatedVoltage: MotorVoltageRating;
+  readonly nominalPackV: number;
+  readonly totalCapacityMah: number;
+  readonly internalResistanceOhm: number;
+  readonly reactionDelaySec: number;
+  readonly throttle: number;
+  readonly useSprint: boolean;
 }
 
 const CHARACTER_META: Record<
@@ -53,144 +58,176 @@ const CHARACTER_META: Record<
   },
 };
 
-interface TierSpec {
-  tierLabelTh: string;
-  batterySpecLabel: string;
-  motorRatingLabel: string;
-  topSpeedKmh: number;
-  flatWatts: number;
-  climbWatts: number;
-  flatCapN: number;
-  climbCapN: number;
-}
+type TierSpec = Omit<TrackBotProfile, 'glbId' | 'name' | 'preview' | 'bikeColor'>;
 
 const TRACK_TIER_SPECS: Record<string, [TierSpec, TierSpec, TierSpec]> = {
   flat_sprint: [
     {
       tierLabelTh: 'Pro Rival',
-      batterySpecLabel: '24.0V 2000mAh (2S1P Sprint)',
-      motorRatingLabel: '24V 650W',
-      topSpeedKmh: 35.5,
-      flatWatts: 760,
-      climbWatts: 760,
-      flatCapN: 130,
-      climbCapN: 156,
+      batterySpecLabel: '24.0V 2000mAh (8S 1P)',
+      motorRatingLabel: '24V 800W Monster',
+      topSpeedKmh: 42.0,
+      motorRatedVoltage: 24,
+      nominalPackV: 24.0,
+      totalCapacityMah: 2000,
+      internalResistanceOhm: 0.35,
+      reactionDelaySec: 0.50,
+      throttle: 0.73,
+      useSprint: false,
     },
     {
       tierLabelTh: 'Sport Rival',
-      batterySpecLabel: '12.0V 4000mAh (Sport)',
-      motorRatingLabel: '12V 500W',
-      topSpeedKmh: 33.5,
-      flatWatts: 700,
-      climbWatts: 700,
-      flatCapN: 122,
-      climbCapN: 146,
+      batterySpecLabel: '12.0V 4000mAh (4S 2P)',
+      motorRatingLabel: '12V 450W Sport',
+      topSpeedKmh: 38.5,
+      motorRatedVoltage: 12,
+      nominalPackV: 12.0,
+      totalCapacityMah: 4000,
+      internalResistanceOhm: 0.15,
+      reactionDelaySec: 0.55,
+      throttle: 0.84,
+      useSprint: false,
     },
     {
-      tierLabelTh: 'Rookie Rival',
-      batterySpecLabel: '12.0V 2000mAh (Light)',
-      motorRatingLabel: '12V 400W',
-      topSpeedKmh: 31.5,
-      flatWatts: 640,
-      climbWatts: 640,
-      flatCapN: 114,
-      climbCapN: 136,
+      // 6V Eco rocket launch off the line (demonstrates small-motor low inertia!)
+      tierLabelTh: 'Quick-Start Eco',
+      batterySpecLabel: '6.0V 8000mAh (2S 4P)',
+      motorRatingLabel: '6V 200W Eco (ออกตัวไว)',
+      topSpeedKmh: 34.0,
+      motorRatedVoltage: 6,
+      nominalPackV: 6.0,
+      totalCapacityMah: 8000,
+      internalResistanceOhm: 0.08,
+      reactionDelaySec: 0.20,
+      throttle: 0.95,
+      useSprint: true,
     },
   ],
+
   hill_climb: [
     {
-      tierLabelTh: 'Pro Rival',
-      batterySpecLabel: '24.0V 4000mAh (2S2P Climb)',
-      motorRatingLabel: '24V 650W High-Torque',
-      topSpeedKmh: 28.5,
-      flatWatts: 680,
-      climbWatts: 860,
-      flatCapN: 124,
-      climbCapN: 168,
+      tierLabelTh: 'Pro Climber',
+      batterySpecLabel: '24.0V 2000mAh (8S 1P)',
+      motorRatingLabel: '24V 800W Monster',
+      topSpeedKmh: 34.0,
+      motorRatedVoltage: 24,
+      nominalPackV: 24.0,
+      totalCapacityMah: 2000,
+      internalResistanceOhm: 0.35,
+      reactionDelaySec: 0.45,
+      throttle: 0.80,
+      useSprint: false,
     },
     {
-      tierLabelTh: 'Sport Rival',
-      batterySpecLabel: '24.0V 4000mAh (2S2P Climb)',
-      motorRatingLabel: '24V 600W',
-      topSpeedKmh: 27.0,
-      flatWatts: 630,
-      climbWatts: 800,
-      flatCapN: 116,
-      climbCapN: 156,
+      tierLabelTh: 'Sport Climber',
+      batterySpecLabel: '12.0V 4000mAh (4S 2P)',
+      motorRatingLabel: '12V 450W Sport',
+      topSpeedKmh: 30.0,
+      motorRatedVoltage: 12,
+      nominalPackV: 12.0,
+      totalCapacityMah: 4000,
+      internalResistanceOhm: 0.15,
+      reactionDelaySec: 0.55,
+      throttle: 0.88,
+      useSprint: false,
     },
     {
-      tierLabelTh: 'Rookie Rival',
-      batterySpecLabel: '12.0V 4000mAh (Sport)',
-      motorRatingLabel: '12V 450W',
-      topSpeedKmh: 25.5,
-      flatWatts: 580,
-      climbWatts: 740,
-      flatCapN: 108,
-      climbCapN: 146,
+      tierLabelTh: 'Rookie Climber',
+      batterySpecLabel: '12.0V 4000mAh (4S 2P)',
+      motorRatingLabel: '12V 450W Sport',
+      topSpeedKmh: 28.0,
+      motorRatedVoltage: 12,
+      nominalPackV: 12.0,
+      totalCapacityMah: 4000,
+      internalResistanceOhm: 0.15,
+      reactionDelaySec: 0.75,
+      throttle: 0.76,
+      useSprint: false,
     },
   ],
+
   endurance_route: [
     {
-      tierLabelTh: 'Pro Rival',
-      batterySpecLabel: '24.0V 6000mAh (Endurance)',
-      motorRatingLabel: '24V 600W Eco-Pro',
-      topSpeedKmh: 33.0,
-      flatWatts: 730,
-      climbWatts: 730,
-      flatCapN: 126,
-      climbCapN: 154,
+      tierLabelTh: 'Endurance Pro',
+      batterySpecLabel: '12.0V 4000mAh (4S 2P)',
+      motorRatingLabel: '12V 450W Sport',
+      topSpeedKmh: 39.0,
+      motorRatedVoltage: 12,
+      nominalPackV: 12.0,
+      totalCapacityMah: 4000,
+      internalResistanceOhm: 0.15,
+      reactionDelaySec: 0.55,
+      throttle: 0.84,
+      useSprint: true,
     },
     {
-      tierLabelTh: 'Sport Rival',
-      batterySpecLabel: '12.0V 6000mAh (Long-Range)',
-      motorRatingLabel: '12V 500W Eco',
-      topSpeedKmh: 31.5,
-      flatWatts: 680,
-      climbWatts: 680,
-      flatCapN: 118,
-      climbCapN: 144,
+      tierLabelTh: 'Eco Marathon',
+      batterySpecLabel: '6.0V 8000mAh (2S 4P)',
+      motorRatingLabel: '6V 200W Eco',
+      topSpeedKmh: 35.0,
+      motorRatedVoltage: 6,
+      nominalPackV: 6.0,
+      totalCapacityMah: 8000,
+      internalResistanceOhm: 0.08,
+      reactionDelaySec: 0.35,
+      throttle: 0.96,
+      useSprint: true,
     },
     {
-      tierLabelTh: 'Rookie Rival',
-      batterySpecLabel: '12.0V 4000mAh (Touring)',
-      motorRatingLabel: '12V 400W',
-      topSpeedKmh: 29.5,
-      flatWatts: 620,
-      climbWatts: 620,
-      flatCapN: 110,
-      climbCapN: 136,
+      // Over-aggressive 24V 8S1P sprinter who drains battery before finish!
+      tierLabelTh: 'Hot-Head Sprinter',
+      batterySpecLabel: '24.0V 2000mAh (8S 1P)',
+      motorRatingLabel: '24V 800W (ระวังแบตหมด!)',
+      topSpeedKmh: 44.0,
+      motorRatedVoltage: 24,
+      nominalPackV: 24.0,
+      totalCapacityMah: 2000,
+      internalResistanceOhm: 0.35,
+      reactionDelaySec: 0.50,
+      throttle: 0.94,
+      useSprint: false,
     },
   ],
+
   offroad_downhill: [
     {
-      tierLabelTh: 'Pro Rival',
-      batterySpecLabel: '24.0V 3000mAh (KERS Trail)',
-      motorRatingLabel: '24V 650W Trail',
-      topSpeedKmh: 34.0,
-      flatWatts: 660,
-      climbWatts: 840,
-      flatCapN: 122,
-      climbCapN: 162,
+      tierLabelTh: 'Trail Pro',
+      batterySpecLabel: '12.0V 4000mAh (4S 2P)',
+      motorRatingLabel: '12V 450W Sport',
+      topSpeedKmh: 41.0,
+      motorRatedVoltage: 12,
+      nominalPackV: 12.0,
+      totalCapacityMah: 4000,
+      internalResistanceOhm: 0.15,
+      reactionDelaySec: 0.45,
+      throttle: 0.82,
+      useSprint: false,
     },
     {
-      tierLabelTh: 'Sport Rival',
-      batterySpecLabel: '12.0V 4000mAh (KERS)',
-      motorRatingLabel: '12V 500W Trail',
-      topSpeedKmh: 32.5,
-      flatWatts: 615,
-      climbWatts: 780,
-      flatCapN: 114,
-      climbCapN: 152,
+      tierLabelTh: 'Trail Sport',
+      batterySpecLabel: '12.0V 4000mAh (4S 2P)',
+      motorRatingLabel: '12V 450W Sport',
+      topSpeedKmh: 39.0,
+      motorRatedVoltage: 12,
+      nominalPackV: 12.0,
+      totalCapacityMah: 4000,
+      internalResistanceOhm: 0.15,
+      reactionDelaySec: 0.65,
+      throttle: 0.76,
+      useSprint: false,
     },
     {
-      tierLabelTh: 'Rookie Rival',
-      batterySpecLabel: '12.0V 4000mAh (KERS)',
-      motorRatingLabel: '12V 450W Trail',
-      topSpeedKmh: 30.5,
-      flatWatts: 570,
-      climbWatts: 720,
-      flatCapN: 106,
-      climbCapN: 142,
+      tierLabelTh: 'Agile Eco',
+      batterySpecLabel: '6.0V 8000mAh (2S 4P)',
+      motorRatingLabel: '6V 200W Eco',
+      topSpeedKmh: 36.5,
+      motorRatedVoltage: 6,
+      nominalPackV: 6.0,
+      totalCapacityMah: 8000,
+      internalResistanceOhm: 0.08,
+      reactionDelaySec: 0.35,
+      throttle: 0.90,
+      useSprint: false,
     },
   ],
 };

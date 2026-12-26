@@ -48,9 +48,10 @@ Always follow these principles when distributing or recommending work among mode
 8. **Mandatory AI Role Confirmation (Ask Every Time)**:
    - Before executing ANY task (including small visual tweaks, Blender edits, or UI adjustments), ALWAYS ask the user first via `ask_question` which AI(s) should handle which role (e.g., Gemini only, DeepSeek V4 Pro, ChatGPT/Codex, or a combination) unless the user explicitly specified the AI assignment in that same message.
 
-9. **Pedagogical Race Balance (Battery-to-Track Alignment)**:
-   - Keep AI bots competitive (98%–104% of an optimal pack) and enforce real electrical trade-offs (1P capacity drain on endurance tracks, undervoltage torque penalty on steep climbs) so wrong battery choices genuinely lose.
-   - Never spoil the exact winning battery preset in `RacePrepScreen`; show objective track engineering metrics and provide structured root-cause electrical diagnosis in `RaceResultsScreen` (`src/engine/raceDiagnosis.ts`).
+9. **Pedagogical Race Balance & Unified Newtonian E-Bike Physics**:
+   - Drive BOTH player and AI bots through the single deterministic solver (`src/engine/ebikePhysics.ts`, fixed `1/120 s` substep) — never separate ad-hoc bot speed formulas.
+   - Model real mass & reflected rotor inertia (`F = m_eff * a`): **6V Eco** (`m_eff = 76.5 kg`, high gear reduction -> fastest `0–20 km/h` & `0–15 m` launch, low top speed), **12V Sport** (`m_eff = 80.5 kg`, balanced pace & endurance), **24V Monster** (`m_eff = 88.5 kg` + soft current ramp -> heavier initial launch, highest top speed & `+16%` hill-climb torque, highest battery drain).
+   - Never spoil the exact winning battery preset in `RacePrepScreen`; verify with deterministic unit tests in `audit-suite.test.ts` that matched setups + active motor (`KeyE`) win #1 across all 4 tracks while mismatched setups genuinely lose.
 
 10. **Wheel-to-Ground Contact & Spring-Damper Suspension Standard**:
    - Always anchor bike roots so the lowest point of both tires (`wheelCenterY - tireOuterRadius`) sits flush on the road surface (`y = roadY`, zero floating gap) and project a dark contact shadow (`y = roadY + 0.015`) directly under both wheels.

@@ -7,6 +7,12 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { getGlbCharacterId } from '../character/emberStanding';
 import { getTrackBotProfiles } from '../../engine/trackBotProfiles';
 import {
+  FIXED_PHYSICS_DT,
+  getTrackSlopePercent as computeTrackSlopePercent,
+  stepEbikePhysics,
+  type EbikeDynamicState,
+} from '../../engine/ebikePhysics';
+import {
   Zap,
   Gauge,
   BatteryCharging,
@@ -266,6 +272,7 @@ export const RacingScreen: React.FC = () => {
 
   // Controls input state (touch and keyboard)
   const [isPedaling, setIsPedaling] = useState<boolean>(false);
+  const [isSprinting, setIsSprinting] = useState<boolean>(false);
   const [isBraking, setIsBraking] = useState<boolean>(false);
   const [isSteeringLeft, setIsSteeringLeft] = useState<boolean>(false);
   const [isSteeringRight, setIsSteeringRight] = useState<boolean>(false);
@@ -381,7 +388,10 @@ export const RacingScreen: React.FC = () => {
     regenCurrentA: 0,
     regenPowerW: 0,
     isRegenActive: false,
+    playerDriveSeconds: 0,
+    physicsAccumSec: 0,
     isPedaling: false,
+    isSprinting: false,
     isBraking: false,
     isSteeringLeft: false,
     isSteeringRight: false,
@@ -407,6 +417,7 @@ export const RacingScreen: React.FC = () => {
         stamina: 100,
         targetLaneX: -0.6,
         strategy: 'steady_pacing' as const,
+        driveSeconds: 0,
         isFinished: false,
         finishTimeSeconds: null as number | null,
       },
@@ -425,6 +436,7 @@ export const RacingScreen: React.FC = () => {
         stamina: 100,
         targetLaneX: 0.5,
         strategy: 'sprint_burst' as const,
+        driveSeconds: 0,
         isFinished: false,
         finishTimeSeconds: null as number | null,
       },
@@ -443,50 +455,33 @@ export const RacingScreen: React.FC = () => {
         stamina: 100,
         targetLaneX: 0.85,
         strategy: 'hill_power' as const,
+        driveSeconds: 0,
         isFinished: false,
         finishTimeSeconds: null as number | null,
       },
     ],
   });
 
-  // Track slope computation based on trackId and distance z
+  // Track slope computation delegated to single-source-of-truth ebikePhysics.ts
   const getTrackSlopePercent = useCallback(
-    (z: number) => {
-      if (isOffroadDownhill) {
-        if (z < 65) return -4;   // Ridge roll-in (-4%)
-        if (z < 180) return -20; // Steep gully descent (-20%)
-        if (z < 280) return -22; // Extreme technical rock downhill (-22%)
-        if (z < 380) return 8;   // Jump kicker ramp (+8%)
-        if (z < 460) return -16; // Air landing slope (-16%)
-        if (z < 600) return -9;  // Winding canyon descent (-9%)
-        if (z < 720) return -3;  // Flattening dirt run (-3%)
-        return 0;                // Finish arena (0%)
-      }
-      if (isHillClimb) {
-        if (z < 100) return 5;
-        if (z < 250) return 14; // Steep climb 1 (+14%)
-        if (z < 360) return -9; // Downhill valley (-9%)
-        if (z < 510) return 16; // Steep climb 2 to summit (+16%)
-        return -2;              // Crest to finish (-2%)
-      }
-      if (isEndurance) {
-        return Math.sin((z / 90) * Math.PI) * 4.5;
-      }
-      return 0; // Flat sprint
-    },
-    [isHillClimb, isEndurance, isOffroadDownhill]
+    (z: number) => computeTrackSlopePercent(trackId, z),
+    [trackId]
   );
 
-  // Control Actions (Synchronously updates simRef and sets React state for HUD / button highlights)
+  // Mobile Touch Pedal Button: drives forward + sprints with one thumb
   const handlePedalStart = useCallback(() => {
     simRef.current.isPedaling = true;
+    simRef.current.isSprinting = true;
     setIsPedaling(true);
+    setIsSprinting(true);
     playRacingTone('pedal');
   }, []);
 
   const handlePedalEnd = useCallback(() => {
     simRef.current.isPedaling = false;
+    simRef.current.isSprinting = false;
     setIsPedaling(false);
+    setIsSprinting(false);
   }, []);
 
   const handleBrakeStart = useCallback(() => {
@@ -539,6 +534,12 @@ export const RacingScreen: React.FC = () => {
     sim.playerZ = 0;
     sim.playerX = 0;
     sim.playerSpeedMps = 0;
+    sim.playerDriveSeconds = 0;
+    sim.physicsAccumSec = 0;
+    sim.isMotorAssistActive = false;
+    sim.isPedaling = false;
+    sim.isSprinting = false;
+    sim.isBraking = false;
     sim.raceTimeSeconds = 0;
     const initialBatt = Math.round(totalCapacityMah * 0.50);
     sim.batteryRemainingMah = initialBatt;
@@ -563,53 +564,90 @@ export const RacingScreen: React.FC = () => {
     sim.itemsCollectedCount = 0;
     sim.batteryEnergyRecoveredMah = 0;
     renderer3dRef.current?.resetPickups();
-    sim.aiRiders = sim.aiRiders.map((ai, idx) => ({
-      ...ai,
-      z: idx === 0 ? -1.2 : idx === 1 ? -1.2 : -2.2,
-      x: ai.targetLaneX,
-      speedMps: 0,
-      isFinished: false,
-      finishTimeSeconds: null,
-      batteryRemainingMah: Math.round(ai.totalCapacityMah * 0.50),
-    }));
+    const restartBots = getTrackBotProfiles(trackId, getGlbCharacterId(state.character) ?? 'kwanjai');
+    sim.aiRiders = sim.aiRiders.map((ai, idx) => {
+      const bSpec = restartBots[idx] ?? restartBots[0];
+      return {
+        ...ai,
+        z: idx === 0 ? -1.2 : idx === 1 ? -1.2 : -2.2,
+        x: ai.targetLaneX,
+        speedMps: 0,
+        driveSeconds: 0,
+        isFinished: false,
+        finishTimeSeconds: null,
+        totalCapacityMah: bSpec.totalCapacityMah,
+        internalResistance: bSpec.internalResistanceOhm,
+        batteryRemainingMah: Math.round(bSpec.totalCapacityMah * 0.50),
+      };
+    });
     setPlayerZ(0);
     setPlayerSpeedMps(0);
     setRaceTimeSeconds(0);
     setBatteryRemainingMah(initialBatt);
     setItemsCollectedCount(0);
     setPlayerRank(2);
+    setIsMotorAssistActive(false);
+    setIsPedaling(false);
+    setIsSprinting(false);
+    setIsBraking(false);
     setIsPaused(false);
     setRaceFinished(false);
     setIsStalledOnHill(false);
     setHasBatteryExhausted(false);
-  }, [totalCapacityMah, trackId]);
+  }, [totalCapacityMah, trackId, state.character]);
 
-  // Keyboard controls listener (Registered once at mount; reads/writes directly to simRef)
+  // Thai/English-Safe Keyboard Controls via physical `e.code` (Codex Lead Spec)
+  // W/ArrowUp = Forward Drive, S/ArrowDown = Brake/KERS, A/ArrowLeft = Left, D/ArrowRight = Right,
+  // E = Toggle Motor Assist, Space = Standing Sprint Boost
   useEffect(() => {
+    const heldCodes = new Set<string>();
+    const syncHeldFlags = () => {
+      const s = simRef.current;
+      const drive = heldCodes.has('KeyW') || heldCodes.has('ArrowUp');
+      const sprint = heldCodes.has('Space');
+      const brake = heldCodes.has('KeyS') || heldCodes.has('ArrowDown');
+      const left = heldCodes.has('KeyA') || heldCodes.has('ArrowLeft');
+      const right = heldCodes.has('KeyD') || heldCodes.has('ArrowRight');
+      s.isPedaling = drive;
+      s.isSprinting = sprint;
+      s.isBraking = brake;
+      s.isSteeringLeft = left;
+      s.isSteeringRight = right;
+      setIsPedaling(drive);
+      setIsSprinting(sprint);
+      setIsBraking(brake);
+      setIsSteeringLeft(left);
+      setIsSteeringRight(right);
+    };
+
+    const clearHeldInputs = () => {
+      heldCodes.clear();
+      syncHeldFlags();
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
-        handleTogglePause();
+      if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (!e.repeat) handleTogglePause();
         return;
       }
       if (simRef.current.isPaused || simRef.current.raceFinished) return;
 
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-        simRef.current.isPedaling = true;
-        setIsPedaling(true);
-      }
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        simRef.current.isBraking = true;
-        setIsBraking(true);
-      }
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        simRef.current.isSteeringLeft = true;
-        setIsSteeringLeft(true);
-      }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        simRef.current.isSteeringRight = true;
-        setIsSteeringRight(true);
-      }
-      if (e.key === ' ' || e.key === 'Shift') {
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'Space' ||
+        e.code === 'KeyS' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'KeyA' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'KeyD' ||
+        e.code === 'ArrowRight'
+      ) {
+        e.preventDefault();
+        heldCodes.add(e.code);
+        syncHeldFlags();
+      } else if (e.code === 'KeyE') {
+        e.preventDefault();
         if (!e.repeat) {
           handleToggleMotor();
         }
@@ -617,29 +655,24 @@ export const RacingScreen: React.FC = () => {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-        simRef.current.isPedaling = false;
-        setIsPedaling(false);
+      if (heldCodes.delete(e.code)) {
+        syncHeldFlags();
       }
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        simRef.current.isBraking = false;
-        setIsBraking(false);
-      }
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        simRef.current.isSteeringLeft = false;
-        setIsSteeringLeft(false);
-      }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        simRef.current.isSteeringRight = false;
-        setIsSteeringRight(false);
-      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) clearHeldInputs();
     };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', clearHeldInputs);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', clearHeldInputs);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [handleTogglePause, handleToggleMotor]);
 
@@ -712,7 +745,6 @@ export const RacingScreen: React.FC = () => {
           sim.playerSpeedMps = 0;
           sim.playerZ = 0;
         } else {
-          sim.raceTimeSeconds += dt;
           if (sim.countdownTimer < 4.5) {
             sim.countdownTimer += dt;
             if (sim.countdownTimer >= 4.5 && sim.countdownValue !== null) {
@@ -722,167 +754,169 @@ export const RacingScreen: React.FC = () => {
           }
         }
 
-        // ----------------- PLAYER PHYSICS -----------------
-        const totalMassKg = 82; // rider (70kg) + bicycle & battery (12kg)
-        const gravity = 9.81;
-        const currentSlope = getTrackSlopePercent(sim.playerZ);
-        const slopeRadians = Math.atan(currentSlope / 100);
+        // ----------------- UNIFIED 120 Hz NEWTONIAN PHYSICS (Codex Lead Spec) -----------------
+        const playerGlbForTrack = getGlbCharacterId(state.character) ?? 'kwanjai';
+        const trackBots = getTrackBotProfiles(trackId, playerGlbForTrack);
+        const ratedMotorV = (chosenMotorVoltage === 6 || chosenMotorVoltage === 24 ? chosenMotorVoltage : 12) as 6 | 12 | 24;
+        const voltageMatchRatio = Math.min(1.0, nominalPackV / ratedMotorV);
 
-        // 1. Forces resisting motion
-        const rollingResistanceN = 0.004 * totalMassKg * gravity * Math.cos(slopeRadians);
-        const aeroDragN = 0.5 * 1.225 * 0.36 * Math.pow(sim.playerSpeedMps, 2);
-        const slopeForceN = totalMassKg * gravity * Math.sin(slopeRadians);
-        const brakeForceN = sim.isBraking ? 200 : 0;
+        if (!sim.isCountdownActive) {
+          sim.physicsAccumSec += dt;
+          // Cap substeps per frame to prevent spiral of death on background tab resume
+          let substeps = 0;
+          const playerDyn: EbikeDynamicState = {
+            z: sim.playerZ,
+            speedMps: sim.playerSpeedMps,
+            batteryRemainingMah: sim.batteryRemainingMah,
+            driveSeconds: sim.playerDriveSeconds,
+            totalRegeneratedMah: sim.totalRegeneratedMah,
+            downhillSavedWh: sim.downhillSavedWh,
+            hasBatteryExhausted: sim.hasBatteryExhausted,
+          };
 
-        // 2. Human Pedaling Force
-        let humanPower = 0;
-        let humanForceN = 0;
-        if (sim.isPedaling && !sim.isBraking) {
-          humanPower = 245 + Math.sin(now * 0.008) * 25;
-          humanForceN = Math.min(130, humanPower / Math.max(sim.playerSpeedMps, 2.0));
-        } else if (!sim.isBraking) {
-          humanPower = 115 + Math.sin(now * 0.005) * 15;
-          humanForceN = Math.min(60, humanPower / Math.max(sim.playerSpeedMps, 2.5));
-        }
-        sim.humanPowerW = Math.round(humanPower);
-        sim.pedalCadenceRpm = sim.isPedaling
-          ? Math.round(75 + sim.playerSpeedMps * 3.5)
-          : sim.playerSpeedMps > 0.5
-          ? Math.round(45 + sim.playerSpeedMps * 2.5)
-          : 0;
+          while (sim.physicsAccumSec >= FIXED_PHYSICS_DT && substeps < 8) {
+            sim.physicsAccumSec -= FIXED_PHYSICS_DT;
+            substeps += 1;
+            sim.raceTimeSeconds += FIXED_PHYSICS_DT;
 
-        // 3. Electric Motor Assist Force
-        let motorThrustForceN = 0;
-        let motorCurrent = 0;
-        let loadedVoltage = nominalPackV;
-        let motorPower = 0;
-
-        const hasBatteryJuice = sim.batteryRemainingMah > 5;
-        if (!hasBatteryJuice && !sim.hasBatteryExhausted) {
-          sim.hasBatteryExhausted = true;
-        }
-
-        const maxMotorCurrentA = chosenMotorVoltage === 24 ? 6.8 : chosenMotorVoltage === 12 ? 4.2 : 3.5;
-        const voltageMatchRatio = Math.min(1.0, nominalPackV / chosenMotorVoltage);
-        const powerEfficiency = Math.pow(voltageMatchRatio, 2);
-
-        if (sim.isMotorAssistActive && hasBatteryJuice && !sim.isBraking) {
-          const openCircuitV = nominalPackV * (0.95 + 0.05 * (sim.batteryRemainingMah / totalCapacityMah));
-          const motorBackEmfV = Math.min(openCircuitV * 0.85, sim.playerSpeedMps * (chosenMotorVoltage * 0.035));
-          const motorWindingR = chosenMotorVoltage === 24 ? 0.45 : chosenMotorVoltage === 12 ? 0.65 : 0.85;
-
-          const effectiveCurrent = Math.max(
-            0.6,
-            (openCircuitV - motorBackEmfV) / (motorWindingR + internalResistance)
-          );
-          motorCurrent = Math.min(maxMotorCurrentA, effectiveCurrent);
-          loadedVoltage = Math.max(1.2, openCircuitV - motorCurrent * internalResistance);
-
-          const elecPower = loadedVoltage * motorCurrent;
-          motorPower = Math.round(
-            elecPower * (chosenMotorVoltage === 24 ? 5.8 : chosenMotorVoltage === 12 ? 9.5 : 18) * powerEfficiency
-          );
-
-          const speedFactor = Math.max(sim.playerSpeedMps, 2.0);
-          const maxThrust = chosenMotorVoltage === 24 ? 125 : chosenMotorVoltage === 12 ? 85 : 55;
-          // DeepSeek V4 Pro: Steep-slope undervoltage torque penalty (slope >= 10% & V < 85% rated)
-          let slopeTorqueMult = 1.0;
-          if (currentSlope >= 10 && nominalPackV < chosenMotorVoltage * 0.85) {
-            const deficit = 1 - nominalPackV / (chosenMotorVoltage * 0.85);
-            slopeTorqueMult = 1.0 - 0.6 * Math.min(deficit * 2.0, 1.0);
-          }
-          motorThrustForceN =
-            Math.min(maxThrust, (motorPower * 0.88) / speedFactor) * voltageMatchRatio * slopeTorqueMult;
-
-          // DeepSeek V4 Pro + Codex: Real electrical drain so 1P (1000mAh) genuinely depletes on long/steep tracks
-          const is24V = chosenMotorVoltage === 24;
-          const drainMultiplier =
-            trackId === 'endurance_route'
-              ? is24V ? 14.0 : 12.0
-              : trackId === 'hill_climb'
-              ? is24V ? 11.0 : 9.0
-              : trackId === 'offroad_downhill'
-              ? is24V ? 4.5 : 3.8
-              : is24V ? 7.5 : 6.2;
-          const drainMah = (motorCurrent * 1000 * dt * drainMultiplier) / 3600;
-          sim.batteryRemainingMah = Math.max(0, sim.batteryRemainingMah - drainMah);
-        } else if (sim.isMotorAssistActive && !hasBatteryJuice) {
-          sim.isMotorAssistActive = false;
-          setIsMotorAssistActive(false);
-        }
-
-        if (currentSlope < 0 && !sim.isMotorAssistActive && sim.playerSpeedMps > 2.5) {
-          sim.downhillSavedWh += (chosenMotorVoltage * 3.5 * dt) / 3600;
-        }
-
-        // 3.1 Regenerative Braking (KERS)
-        let regenCurrent = 0;
-        let regenPower = 0;
-        let regenBrakingForceN = 0;
-        const isRegenCandidate =
-          (sim.isBraking && sim.playerSpeedMps > 1.8) ||
-          (currentSlope < -8 && sim.playerSpeedMps > 4.5 && !sim.isMotorAssistActive);
-
-        if (isRegenCandidate && sim.batteryRemainingMah < totalCapacityMah) {
-          const genKvFactor = chosenMotorVoltage * 0.052;
-          const inducedGenV = sim.playerSpeedMps * genKvFactor;
-
-          if (inducedGenV > nominalPackV * 0.55 || sim.isBraking) {
-            const rawRegenA = Math.max(
-              0,
-              (inducedGenV - nominalPackV * 0.5) / (0.55 + internalResistance)
+            // 1. Step Player via unified Newtonian & electromechanical solver
+            const tel = stepEbikePhysics(
+              playerDyn,
+              {
+                motorRatedVoltage: ratedMotorV,
+                nominalPackV,
+                totalCapacityMah,
+                internalResistanceOhm: internalResistance,
+              },
+              {
+                drive: sim.isPedaling,
+                sprint: sim.isSprinting,
+                brake: sim.isBraking,
+                motorEnabled: sim.isMotorAssistActive,
+                throttle: 1.0,
+              },
+              trackId,
+              FIXED_PHYSICS_DT
             );
-            regenCurrent = Math.min(5.2, rawRegenA * (sim.isBraking ? 1.0 : 0.65));
 
-            if (regenCurrent > 0.15) {
-              regenPower = Math.round(nominalPackV * regenCurrent);
-              regenBrakingForceN = Math.min(130, (regenPower * 0.95) / Math.max(sim.playerSpeedMps, 1.5));
-              const rechargeMah = (regenCurrent * 1000 * dt * 0.75) / 3600;
-              sim.batteryRemainingMah = Math.min(totalCapacityMah, sim.batteryRemainingMah + rechargeMah);
-              sim.totalRegeneratedMah += rechargeMah;
-              sim.isRegenActive = true;
-            } else {
-              sim.isRegenActive = false;
+            sim.humanPowerW = tel.humanPowerW;
+            sim.motorPowerW = tel.motorMechPowerW;
+            sim.motorCurrentA = tel.motorCurrentA;
+            sim.loadedVoltageV = tel.loadedVoltageV;
+            sim.regenPowerW = tel.regenPowerW;
+            sim.regenCurrentA = tel.regenCurrentA;
+            sim.isRegenActive = tel.isRegenActive;
+
+            // 2. Step All 3 AI Opponents via the EXACT SAME Newtonian solver
+            for (let aiIdx = 0; aiIdx < sim.aiRiders.length; aiIdx++) {
+              const ai = sim.aiRiders[aiIdx];
+              if (ai.isFinished) continue;
+              const botSpec = trackBots[aiIdx] ?? trackBots[0];
+
+              // Reaction delay at starting gate
+              if (sim.raceTimeSeconds < botSpec.reactionDelaySec) {
+                ai.speedMps = 0;
+                continue;
+              }
+
+              const aiDyn: EbikeDynamicState = {
+                z: ai.z,
+                speedMps: ai.speedMps,
+                batteryRemainingMah: ai.batteryRemainingMah,
+                driveSeconds: ai.driveSeconds ?? 0,
+                totalRegeneratedMah: 0,
+                downhillSavedWh: 0,
+                hasBatteryExhausted: ai.batteryRemainingMah <= 0,
+              };
+
+              stepEbikePhysics(
+                aiDyn,
+                {
+                  motorRatedVoltage: botSpec.motorRatedVoltage,
+                  nominalPackV: botSpec.nominalPackV,
+                  totalCapacityMah: botSpec.totalCapacityMah,
+                  internalResistanceOhm: botSpec.internalResistanceOhm,
+                },
+                {
+                  drive: true,
+                  sprint: botSpec.useSprint,
+                  brake: false,
+                  motorEnabled: true,
+                  throttle: botSpec.throttle,
+                },
+                trackId,
+                FIXED_PHYSICS_DT
+              );
+
+              ai.z = aiDyn.z;
+              ai.speedMps = aiDyn.speedMps;
+              ai.batteryRemainingMah = aiDyn.batteryRemainingMah;
+              ai.driveSeconds = aiDyn.driveSeconds;
+              ai.totalCapacityMah = botSpec.totalCapacityMah;
+
+              if (ai.z >= totalTrackLength) {
+                ai.z = totalTrackLength;
+                ai.isFinished = true;
+                ai.finishTimeSeconds = ai.finishTimeSeconds ?? sim.raceTimeSeconds;
+              }
             }
-          } else {
-            sim.isRegenActive = false;
+          }
+
+          sim.playerZ = playerDyn.z;
+          sim.playerSpeedMps = playerDyn.speedMps;
+          sim.batteryRemainingMah = playerDyn.batteryRemainingMah;
+          sim.playerDriveSeconds = playerDyn.driveSeconds;
+          sim.totalRegeneratedMah = playerDyn.totalRegeneratedMah;
+          sim.downhillSavedWh = playerDyn.downhillSavedWh;
+          sim.hasBatteryExhausted = playerDyn.hasBatteryExhausted;
+
+          if (sim.isMotorAssistActive && sim.batteryRemainingMah <= 1) {
+            sim.isMotorAssistActive = false;
+            setIsMotorAssistActive(false);
           }
         } else {
+          // Sync AI battery capacities to active track profiles while waiting at starting gate
+          sim.aiRiders.forEach((ai, aiIdx) => {
+            const botSpec = trackBots[aiIdx] ?? trackBots[0];
+            ai.totalCapacityMah = botSpec.totalCapacityMah;
+            ai.batteryRemainingMah = Math.round(botSpec.totalCapacityMah * 0.50);
+            ai.speedMps = 0;
+          });
+          sim.humanPowerW = 0;
+          sim.motorPowerW = 0;
+          sim.motorCurrentA = 0;
+          sim.regenPowerW = 0;
+          sim.regenCurrentA = 0;
           sim.isRegenActive = false;
         }
 
-        sim.regenCurrentA = Number(regenCurrent.toFixed(2));
-        sim.regenPowerW = regenPower;
-        sim.motorCurrentA = Number(motorCurrent.toFixed(2));
-        sim.loadedVoltageV = Number(loadedVoltage.toFixed(2));
-        sim.motorPowerW = Math.round(motorPower);
+        const currentSlope = getTrackSlopePercent(sim.playerZ);
+        sim.pedalCadenceRpm =
+          sim.isPedaling && sim.isSprinting
+            ? Math.round(85 + sim.playerSpeedMps * 4.0)
+            : sim.isPedaling
+            ? Math.round(62 + sim.playerSpeedMps * 3.0)
+            : 0;
 
-        // 4. Net acceleration
-        const netForceN =
-          humanForceN +
-          motorThrustForceN -
-          aeroDragN -
-          rollingResistanceN -
-          slopeForceN -
-          brakeForceN -
-          regenBrakingForceN;
-        const accelerationMps2 = netForceN / totalMassKg;
-
-        // 5. Update speed
-        sim.playerSpeedMps = Math.max(0, sim.playerSpeedMps + accelerationMps2 * dt);
         const speedKmh = sim.playerSpeedMps * 3.6;
         sim.topSpeedKmhRecorded = Math.max(sim.topSpeedKmhRecorded, Math.round(speedKmh));
 
         // Stall detection on steep uphill
-        if (isHillClimb && currentSlope >= 10 && sim.playerSpeedMps <= 0.25 && sim.playerZ > 50 && !sim.isStalledOnHill) {
-          if (!hasBatteryJuice || voltageMatchRatio < 0.6) {
+        if (
+          isHillClimb &&
+          !sim.isCountdownActive &&
+          currentSlope >= 10 &&
+          sim.playerSpeedMps <= 0.35 &&
+          sim.playerZ > 50 &&
+          !sim.isStalledOnHill
+        ) {
+          if (sim.batteryRemainingMah <= 2 || voltageMatchRatio < 0.6) {
             sim.isStalledOnHill = true;
             playRacingTone('brake');
           }
         }
 
-        // 6. Update distance
-        sim.playerZ += sim.playerSpeedMps * dt;
+        // Finish line check for player
         if (sim.playerZ >= totalTrackLength) {
           sim.playerZ = totalTrackLength;
           if (!sim.raceFinished) {
@@ -894,18 +928,26 @@ export const RacingScreen: React.FC = () => {
           }
         }
 
-        // 7. Update Steering (Lateral Position X: -1.0 to +1.0)
+        // Update Steering (Lateral Position X: -1.0 to +1.0)
         let lateralVelocity = 0;
-        if (sim.isSteeringLeft) lateralVelocity -= 2.0;
-        if (sim.isSteeringRight) lateralVelocity += 2.0;
+        if (sim.isSteeringLeft) lateralVelocity -= 2.1;
+        if (sim.isSteeringRight) lateralVelocity += 2.1;
         sim.playerX = Math.max(-1.0, Math.min(1.0, sim.playerX + lateralVelocity * dt));
 
-        // 8. Battery Energy Pickups Collision (DeepSeek V4 Pro)
+        // Update AI gentle lane sway
+        if (!sim.isCountdownActive) {
+          for (const ai of sim.aiRiders) {
+            if (ai.isFinished) continue;
+            const laneSway = Math.sin(now * 0.002 + ai.z * 0.05) * 0.15;
+            ai.x = Math.max(-0.9, Math.min(0.9, ai.targetLaneX + laneSway));
+          }
+        }
+
+        // Battery Energy Pickups Collision
         for (const item of sim.pickups) {
           if (item.collected) continue;
           const dz = Math.abs(sim.playerZ - item.z);
           const dx = Math.abs(sim.playerX - item.x);
-          // Collision tolerance: 2.5m longitudinal window, 0.40 normalized lateral window (~1.28m)
           if (dz <= 2.5 && dx <= 0.40) {
             item.collected = true;
             sim.itemsCollectedCount += 1;
@@ -918,60 +960,6 @@ export const RacingScreen: React.FC = () => {
             showPickupToast(`+${pctText}% แบตเตอรี่ (+${addedMah} mAh)`);
           }
         }
-
-        // ----------------- AI OPPONENTS PHYSICS (Per-Track Single Source of Truth) -----------------
-        const playerGlbForTrack = getGlbCharacterId(state.character) ?? 'kwanjai';
-        const trackBots = getTrackBotProfiles(trackId, playerGlbForTrack);
-
-        sim.aiRiders = sim.aiRiders.map((ai, aiIdx) => {
-          if (ai.isFinished) return ai;
-
-          const aiSlope = getTrackSlopePercent(ai.z);
-          const aiSlopeRad = Math.atan(aiSlope / 100);
-          const aiSlopeForce = 82 * gravity * Math.sin(aiSlopeRad);
-          const aiDrag = 0.5 * 1.225 * 0.36 * Math.pow(ai.speedMps, 2);
-          const aiRoll = 0.004 * 82 * gravity;
-
-          const botSpec = trackBots[aiIdx] ?? trackBots[0];
-          const aiTotalForwardWatts = aiSlope > 4 ? botSpec.climbWatts : botSpec.flatWatts;
-          const cap = aiSlope > 4 ? botSpec.climbCapN : botSpec.flatCapN;
-          const minSpeedForThrust = aiSlope > 4 ? 1.0 : 2.2;
-          const aiThrustForce = Math.min(cap, aiTotalForwardWatts / Math.max(ai.speedMps, minSpeedForThrust));
-          const aiNetForce = aiThrustForce - aiDrag - aiRoll - aiSlopeForce;
-          const aiAccel = aiNetForce / 82;
-          const newAiSpeed = Math.max(0, ai.speedMps + aiAccel * dt);
-
-          if (sim.isCountdownActive) {
-            return {
-              ...ai,
-              speedMps: 0,
-            };
-          }
-
-          let newAiZ = ai.z + newAiSpeed * dt;
-          let isAiDone: boolean = ai.isFinished;
-          let aiDoneTime: number | null = ai.finishTimeSeconds;
-
-          if (newAiZ >= totalTrackLength) {
-            newAiZ = totalTrackLength;
-            isAiDone = true;
-            aiDoneTime = aiDoneTime ?? sim.raceTimeSeconds;
-          }
-
-          const laneSway = Math.sin(now * 0.002 + ai.z * 0.05) * 0.15;
-          const targetX = Math.max(-0.9, Math.min(0.9, ai.targetLaneX + laneSway));
-          const aiDrain = (1.5 * dt * 4.2 * 1000) / 3600;
-
-          return {
-            ...ai,
-            z: newAiZ,
-            x: targetX,
-            speedMps: newAiSpeed,
-            batteryRemainingMah: Math.max(0, ai.batteryRemainingMah - aiDrain),
-            isFinished: isAiDone,
-            finishTimeSeconds: aiDoneTime,
-          };
-        });
 
         // 8.1 Racer Collision Physics & Speed Reduction (DeepSeek V4 Pro)
         if (!sim.isCountdownActive) {
@@ -1441,6 +1429,23 @@ export const RacingScreen: React.FC = () => {
           }}
         />
 
+        {/* Motor OFF Prompt Banner (Codex Spec: prevents racing with motor accidentally left OFF) */}
+        {countdownDisplay === null && !isMotorAssistActive && batteryRemainingMah > 5 && !isPaused && !raceFinished && (
+          <div className="absolute top-3 inset-x-0 z-30 pointer-events-none flex justify-center px-3">
+            <button
+              onClick={handleToggleMotor}
+              className="pointer-events-auto flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/95 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-[0_0_20px_rgba(251,191,36,0.65)] border-2 border-white animate-pulse cursor-pointer"
+            >
+              <Zap className="w-4 h-4 fill-slate-950" />
+              <span>
+                {showTouchControls
+                  ? 'มอเตอร์ยังปิดอยู่! แตะที่นี่ หรือปุ่ม [⚡ มอเตอร์] เพื่อเปิดพลังไฟฟ้า'
+                  : 'มอเตอร์ยังปิดอยู่! กดปุ่ม [E] เพื่อเปิดพลังมอเตอร์ไฟฟ้า'}
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Floating Battery Pickup Toast */}
         {pickupToast && (
           <div className="absolute top-4 right-4 z-30 pointer-events-none animate-bounce flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-emerald-400/80 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.5)] backdrop-blur-md transition-all">
@@ -1700,21 +1705,27 @@ export const RacingScreen: React.FC = () => {
             </div>
           </div>
         ) : (
-          /* Desktop Clean Keyboard Hint Pill + Optional Touch Toggle */
-          <div className="absolute bottom-3 inset-x-0 z-30 pointer-events-none flex justify-center px-3">
-            <div className="pointer-events-auto flex items-center gap-3 px-4 py-1.5 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/15 text-[11px] text-slate-200 shadow-lg">
-              <span>◀ ▶ / A D เลี้ยว</span>
+          /* Desktop Clean Keyboard Hint Pill (Auto-detected Desktop Mode) */
+          <div className="absolute bottom-11 inset-x-0 z-30 pointer-events-none flex justify-center px-3">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 text-[11px] text-slate-200 shadow-lg">
+              <span className="text-emerald-300 font-bold">🖥 โหมดคอมพิวเตอร์</span>
+              <span className="opacity-40">|</span>
+              <span className={isPedaling ? 'text-amber-300 font-bold' : ''}>W / ▲ เดินหน้า</span>
               <span className="opacity-40">•</span>
-              <span>Space / W สปรินต์</span>
+              <span className={isSprinting ? 'text-amber-300 font-bold' : ''}>Space สปรินต์</span>
               <span className="opacity-40">•</span>
-              <span>E มอเตอร์</span>
+              <span className={isMotorAssistActive ? 'text-cyan-300 font-bold' : 'text-amber-300 font-bold'}>
+                E มอเตอร์ ({isMotorAssistActive ? 'ON' : 'OFF'})
+              </span>
               <span className="opacity-40">•</span>
-              <span>S / ▼ เบรก</span>
+              <span>A D / ◀ ▶ เลี้ยว</span>
+              <span className="opacity-40">•</span>
+              <span className={isBraking ? 'text-rose-300 font-bold' : ''}>S / ▼ เบรก(KERS)</span>
               <button
                 onClick={() => setForceTouchOverlay(true)}
                 className="ml-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-cyan-300 font-bold transition cursor-pointer"
               >
-                แสดงปุ่มบนจอ
+                ปุ่มทัช
               </button>
             </div>
           </div>

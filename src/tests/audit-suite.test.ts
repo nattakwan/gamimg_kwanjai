@@ -13,6 +13,13 @@ import {
 } from '../engine/circuitSimulator';
 import { CircuitComponent, CircuitWire } from '../types/game';
 import { diagnoseRaceOutcome, getTrackEngineeringHint } from '../engine/raceDiagnosis';
+import {
+  FIXED_PHYSICS_DT,
+  stepEbikePhysics,
+  type EbikeConfig,
+  type EbikeDynamicState,
+} from '../engine/ebikePhysics';
+import { getTrackBotProfiles } from '../engine/trackBotProfiles';
 
 interface TestResult {
   suite: string;
@@ -314,6 +321,247 @@ assert(diagnoseRaceOutcome({ ...diagBase, playerRank: 3, nominalPackV: 12, chose
 assert(diagnoseRaceOutcome({ ...diagBase, playerRank: 2 }).primaryCause === 'COMPETITIVE_PACE', 'Race Diagnosis', 'Competitive Pace on matched loss', 'Expected COMPETITIVE_PACE');
 assert(diagnoseRaceOutcome({ ...diagBase, totalCapacityMah: 0 }).primaryCause === 'INSUFFICIENT_DATA', 'Race Diagnosis', 'Insufficient Data on invalid inputs', 'Expected INSUFFICIENT_DATA');
 assert(getTrackEngineeringHint('endurance_route').hintTh.length > 10, 'Race Diagnosis', 'Non-empty Thai engineering hint', 'Expected non-empty hint');
+
+// -------------------------------------------------------------
+// SUITE 6: Unified 120 Hz Newtonian Physics & 4-Track Winnability (Codex Spec)
+// -------------------------------------------------------------
+console.log('Running Suite 6: Unified 120 Hz Newtonian Physics & 4-Track Race Simulations...');
+
+const PACK_6V: EbikeConfig = {
+  motorRatedVoltage: 6,
+  nominalPackV: 6.0,
+  totalCapacityMah: 8000,
+  internalResistanceOhm: 0.08,
+};
+const PACK_12V: EbikeConfig = {
+  motorRatedVoltage: 12,
+  nominalPackV: 12.0,
+  totalCapacityMah: 4000,
+  internalResistanceOhm: 0.15,
+};
+const PACK_24V: EbikeConfig = {
+  motorRatedVoltage: 24,
+  nominalPackV: 24.0,
+  totalCapacityMah: 2000,
+  internalResistanceOhm: 0.35,
+};
+
+function measureLaunch(cfg: EbikeConfig): { t20Kmh: number; t15m: number } {
+  const st: EbikeDynamicState = {
+    z: 0,
+    speedMps: 0,
+    batteryRemainingMah: cfg.totalCapacityMah * 0.5,
+    driveSeconds: 0,
+    totalRegeneratedMah: 0,
+    downhillSavedWh: 0,
+    hasBatteryExhausted: false,
+  };
+  let t = 0;
+  let t20Kmh = -1;
+  let t15m = -1;
+  for (let i = 0; i < 120 * 20; i++) {
+    stepEbikePhysics(
+      st,
+      cfg,
+      { drive: true, sprint: true, brake: false, motorEnabled: true, throttle: 1.0 },
+      'flat_sprint',
+      FIXED_PHYSICS_DT
+    );
+    t += FIXED_PHYSICS_DT;
+    if (t20Kmh < 0 && st.speedMps * 3.6 >= 20) t20Kmh = t;
+    if (t15m < 0 && st.z >= 15) t15m = t;
+    if (t20Kmh > 0 && t15m > 0) break;
+  }
+  return { t20Kmh, t15m };
+}
+
+const launch6 = measureLaunch(PACK_6V);
+const launch12 = measureLaunch(PACK_12V);
+const launch24 = measureLaunch(PACK_24V);
+console.log(
+  `  Launch 0-20km/h: 6V=${launch6.t20Kmh.toFixed(2)}s, 12V=${launch12.t20Kmh.toFixed(2)}s, 24V=${launch24.t20Kmh.toFixed(2)}s`
+);
+console.log(
+  `  First 15m:       6V=${launch6.t15m.toFixed(2)}s, 12V=${launch12.t15m.toFixed(2)}s, 24V=${launch24.t15m.toFixed(2)}s`
+);
+
+assert(
+  launch6.t20Kmh < launch12.t20Kmh && launch12.t20Kmh < launch24.t20Kmh,
+  'Newtonian Launch',
+  'Small 6V motor launches 0-20 km/h faster than 12V, and 12V faster than heavy 24V',
+  `6V=${launch6.t20Kmh.toFixed(2)}s, 12V=${launch12.t20Kmh.toFixed(2)}s, 24V=${launch24.t20Kmh.toFixed(2)}s`
+);
+assert(
+  launch24.t15m > launch6.t15m * 1.08,
+  'Newtonian Launch',
+  'Heavy 24V Monster takes >8% longer over first 15m than agile 6V Eco',
+  `6V=${launch6.t15m.toFixed(2)}s vs 24V=${launch24.t15m.toFixed(2)}s`
+);
+
+// Coasting check: releasing W/ArrowUp draws 0 A and 0 W human power
+const coastState: EbikeDynamicState = {
+  z: 50,
+  speedMps: 8.0,
+  batteryRemainingMah: 2000,
+  driveSeconds: 4.0,
+  totalRegeneratedMah: 0,
+  downhillSavedWh: 0,
+  hasBatteryExhausted: false,
+};
+const coastTel = stepEbikePhysics(
+  coastState,
+  PACK_12V,
+  { drive: false, sprint: false, brake: false, motorEnabled: true },
+  'flat_sprint',
+  FIXED_PHYSICS_DT
+);
+assert(
+  coastTel.humanPowerW === 0 && coastTel.motorCurrentA === 0,
+  'Coasting Physics',
+  'Releasing W/ArrowUp coasts by inertia with 0 W human & 0 A motor drain',
+  `human=${coastTel.humanPowerW}W, current=${coastTel.motorCurrentA}A`
+);
+
+function simulateFullRace(
+  trackId: 'flat_sprint' | 'hill_climb' | 'endurance_route' | 'offroad_downhill',
+  distanceM: number,
+  playerCfg: EbikeConfig,
+  playerSprint = true
+): { playerTime: number; botTimes: number[]; playerExhausted: boolean } {
+  const player: EbikeDynamicState = {
+    z: 0,
+    speedMps: 0,
+    batteryRemainingMah: playerCfg.totalCapacityMah * 0.5,
+    driveSeconds: 0,
+    totalRegeneratedMah: 0,
+    downhillSavedWh: 0,
+    hasBatteryExhausted: false,
+  };
+  let playerTime = -1;
+
+  const bots = getTrackBotProfiles(trackId, 'kwanjai').map((b, idx) => ({
+    spec: b,
+    state: {
+      z: idx === 2 ? -2.2 : -1.2,
+      speedMps: 0,
+      batteryRemainingMah: b.totalCapacityMah * 0.5,
+      driveSeconds: 0,
+      totalRegeneratedMah: 0,
+      downhillSavedWh: 0,
+      hasBatteryExhausted: false,
+    } as EbikeDynamicState,
+    finishTime: -1,
+  }));
+
+  let t = 0;
+  const maxSteps = 120 * 300;
+  for (let step = 0; step < maxSteps; step++) {
+    t += FIXED_PHYSICS_DT;
+    if (playerTime < 0) {
+      // Simulate 0.25s human reaction to press E after GO!
+      const motorOn = t >= 0.25;
+      stepEbikePhysics(
+        player,
+        playerCfg,
+        { drive: true, sprint: playerSprint, brake: false, motorEnabled: motorOn, throttle: 1.0 },
+        trackId,
+        FIXED_PHYSICS_DT
+      );
+      if (player.z >= distanceM) playerTime = t;
+    }
+
+    for (const bot of bots) {
+      if (bot.finishTime >= 0) continue;
+      if (t < bot.spec.reactionDelaySec) continue;
+      stepEbikePhysics(
+        bot.state,
+        {
+          motorRatedVoltage: bot.spec.motorRatedVoltage,
+          nominalPackV: bot.spec.nominalPackV,
+          totalCapacityMah: bot.spec.totalCapacityMah,
+          internalResistanceOhm: bot.spec.internalResistanceOhm,
+        },
+        {
+          drive: true,
+          sprint: bot.spec.useSprint,
+          brake: false,
+          motorEnabled: true,
+          throttle: bot.spec.throttle,
+        },
+        trackId,
+        FIXED_PHYSICS_DT
+      );
+      if (bot.state.z >= distanceM) bot.finishTime = t;
+    }
+
+    if (playerTime > 0 && bots.every((b) => b.finishTime > 0)) break;
+  }
+
+  return {
+    playerTime,
+    botTimes: bots.map((b) => b.finishTime),
+    playerExhausted: player.hasBatteryExhausted,
+  };
+}
+
+const flat24 = simulateFullRace('flat_sprint', 400, PACK_24V, true);
+const flat12 = simulateFullRace('flat_sprint', 400, PACK_12V, true);
+const hill24 = simulateFullRace('hill_climb', 600, PACK_24V, true);
+const hill6 = simulateFullRace('hill_climb', 600, PACK_6V, true);
+const endur12 = simulateFullRace('endurance_route', 1200, PACK_12V, true);
+const endur24NoPickups = simulateFullRace('endurance_route', 1200, PACK_24V, false);
+const downhill12 = simulateFullRace('offroad_downhill', 800, PACK_12V, true);
+
+console.log(`  Flat 400m (24V):      player=${flat24.playerTime.toFixed(2)}s vs bots=[${flat24.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+console.log(`  Flat 400m (12V):      player=${flat12.playerTime.toFixed(2)}s vs bots=[${flat12.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+console.log(`  Hill 600m (24V):      player=${hill24.playerTime.toFixed(2)}s vs bots=[${hill24.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+console.log(`  Hill 600m (6V wrong): player=${hill6.playerTime.toFixed(2)}s vs bots=[${hill6.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+console.log(`  Endurance 1200m (12V):player=${endur12.playerTime.toFixed(2)}s vs bots=[${endur12.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+console.log(`  Endurance 1200m (24V 1P flat-out): player=${endur24NoPickups.playerTime.toFixed(2)}s (exhausted=${endur24NoPickups.playerExhausted})`);
+console.log(`  Downhill 800m (12V):  player=${downhill12.playerTime.toFixed(2)}s vs bots=[${downhill12.botTimes.map((x) => x.toFixed(2)).join(', ')}]`);
+
+assert(
+  flat24.playerTime < Math.min(...flat24.botTimes),
+  '4-Track Winnability',
+  'Player 24V wins #1 on Flat Sprint 400m',
+  `Player ${flat24.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...flat24.botTimes).toFixed(2)}s`
+);
+assert(
+  flat12.playerTime < Math.min(...flat12.botTimes),
+  '4-Track Winnability',
+  'Player 12V Sport (default bike + sprint) ALSO wins #1 on Flat Sprint 400m!',
+  `Player ${flat12.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...flat12.botTimes).toFixed(2)}s`
+);
+assert(
+  hill24.playerTime < Math.min(...hill24.botTimes),
+  '4-Track Winnability',
+  'Player 24V Monster wins #1 on Hill Climb 600m (+16%)',
+  `Player ${hill24.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...hill24.botTimes).toFixed(2)}s`
+);
+assert(
+  hill6.playerTime > Math.min(...hill6.botTimes),
+  'Pedagogical Loss',
+  'Wrong 6V Eco motor loses on steep Hill Climb 600m (+16%)',
+  `Player 6V ${hill6.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...hill6.botTimes).toFixed(2)}s`
+);
+assert(
+  endur12.playerTime < Math.min(...endur12.botTimes) && !endur12.playerExhausted,
+  '4-Track Winnability',
+  'Player 12V 4S2P (4000mAh) wins #1 on Endurance 1200m without exhausting battery',
+  `Player ${endur12.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...endur12.botTimes).toFixed(2)}s`
+);
+assert(
+  endur24NoPickups.playerExhausted && endur24NoPickups.playerTime > Math.min(...endur24NoPickups.botTimes),
+  'Pedagogical Loss',
+  '24V 8S1P (2000mAh) held flat-out with 0 pickups exhausts battery & loses on Endurance 1200m',
+  `Player 24V 1P ${endur24NoPickups.playerTime.toFixed(2)}s (exhausted=${endur24NoPickups.playerExhausted}) vs Best Bot ${Math.min(...endur24NoPickups.botTimes).toFixed(2)}s`
+);
+assert(
+  downhill12.playerTime < Math.min(...downhill12.botTimes),
+  '4-Track Winnability',
+  'Player 12V wins #1 on MX Offroad Downhill 800m',
+  `Player ${downhill12.playerTime.toFixed(2)}s vs Best Bot ${Math.min(...downhill12.botTimes).toFixed(2)}s`
+);
 
 // -------------------------------------------------------------
 // SUMMARY & AUDIT OUTPUT
