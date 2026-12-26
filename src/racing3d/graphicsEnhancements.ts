@@ -294,7 +294,23 @@ export interface TrackAtmospherePalette {
 }
 
 export function getTrackAtmospherePalette(trackId: string): TrackAtmospherePalette {
-  if (trackId === 'flat_sprint' || trackId === 'endurance_route') {
+  if (trackId === 'endurance_route') {
+    // Sunward Golden-Hour Sky-Circuit (Deep Indigo zenith -> Warm Peach/Lavender mid -> Golden-Amber horizon)
+    return {
+      horizonHex: 0xf59e0b,
+      midSkyHex: 0xc084fc,
+      zenithHex: 0x1e1b4b,
+      sunHex: 0xfff1b8,
+      sunLightHex: 0xffdc9a,
+      ambientHex: 0xfef3c7,
+      hemiSkyHex: 0xfde68a,
+      hemiGroundHex: 0x1e293b,
+      sunIntensity: 1.88,
+      sunOffset: [58, 38, -62],
+      warmBandStrength: 1.0,
+    };
+  }
+  if (trackId === 'flat_sprint') {
     // TalesRunner Fairytale Pastel Sky (Cotton-Candy Pink horizon -> Sky Blue mid -> Pastel Lavender zenith)
     return {
       horizonHex: 0xf472b6,
@@ -306,7 +322,7 @@ export function getTrackAtmospherePalette(trackId: string): TrackAtmospherePalet
       hemiSkyHex: 0xe0f2fe,
       hemiGroundHex: 0x2f6b3b,
       sunIntensity: 1.84,
-      sunOffset: trackId === 'endurance_route' ? [54, 52, -58] : [64, 78, -50],
+      sunOffset: [64, 78, -50],
       warmBandStrength: 0.72,
     };
   }

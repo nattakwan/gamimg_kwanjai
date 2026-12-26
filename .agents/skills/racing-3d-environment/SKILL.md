@@ -27,3 +27,18 @@ description: >-
   - **Trackside Storytelling**: Dual-tone emerald + autumn-gold trees, glowing yellow/orange wildflower tufts, glossy orange pumpkins, and tilted wooden storybook frame billboards.
   - **Fairytale Road (`flat_sprint`)**: Procedural `CanvasTexture` warm-cream stepping stones embedded in lush emerald grass.
   - **Atmosphere**: Pastel horizon sky + lightweight `THREE.Points` floating golden sparkle particles (`<= 140` points, zero per-frame allocations).
+
+
+## 4. Sunward Golden-Hour Circuit Standard (`endurance_route`)
+Inspired by *Sunward Circuit* — applied exclusively to `endurance_route` (1200m):
+- **Atmosphere Palette:** Deep indigo zenith (`#1E1B4B`) → warm peach/lavender mid-sky (`#C084FC`) → golden-amber horizon (`#F59E0B`), high-contrast against dark blue-slate asphalt.
+- **Track Dressing (`src/racing3d/sunwardCircuitDecor.ts`):**
+  - Overhead triangular pennant bunting (orange/white/gold) every ~85m.
+  - Ornate golden/cream sector arches with glowing sun emblem at 25% / 50% / 75% lap markers.
+  - Slowly drifting striped hot air balloons in the distant sky (<= 8 balloons, shared geometries).
+- **Interactive Track Features:**
+  - Glowing yellow chevron **Road Boost Pads** granting temporary speed surge.
+  - Floating rotating **Golden Energy Rings** granting small battery recharge + surge feedback when ridden through.
+- **Camera & Motorsport HUD:**
+  - Smooth curve-responsive **Camera Banking/Roll** (`<= 4.5°`) and toggleable **Rear View** (`V`/`C` key or HUD button).
+  - Compact translucent **Circular Minimap** (top-right) showing track loop + live player/bot dots, plus contextual status pill (`SURGING` / `DRAFTING` / `REGEN` / `REAR VIEW`).

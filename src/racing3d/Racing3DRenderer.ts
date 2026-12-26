@@ -41,6 +41,11 @@ import {
   TalesRunnerDecorHandle,
 } from './talesRunnerTrackDecor';
 import {
+  buildSunwardCircuitDecor,
+  SunwardCircuitHandle,
+  SunwardTriggerResult,
+} from './sunwardCircuitDecor';
+import {
   createAnimeToonGradientMap,
   addAnimeOutline,
   createAnimeHeadGeometry,
@@ -1630,6 +1635,8 @@ export class Racing3DRenderer {
   private roadMaps: RoadSurfaceMaps | null = null;
   private fairytaleRoadTex: THREE.CanvasTexture | null = null;
   private talesRunnerDecor: TalesRunnerDecorHandle | null = null;
+  private sunwardDecor: SunwardCircuitHandle | null = null;
+  private rearViewEnabled = false;
   private terrainMaps: TerrainMaps | null = null;
   private tireTreadTex: THREE.CanvasTexture;
   private concreteBumpTex: THREE.CanvasTexture;
@@ -1731,7 +1738,7 @@ export class Racing3DRenderer {
 
     // ── 8. Environment & Scenery ──
     this.buildEnvironment(trackId);
-    if (trackId === 'flat_sprint' || trackId === 'endurance_route') {
+    if (trackId === 'flat_sprint') {
       this.talesRunnerDecor = buildTalesRunnerTrackDecor(
         (d) => {
           const s = this.getTrackPosition(d, 0);
@@ -1741,6 +1748,17 @@ export class Racing3DRenderer {
         ROAD_HALF_WIDTH
       );
       this.scene.add(this.talesRunnerDecor.group);
+    } else if (trackId === 'endurance_route') {
+      const lapLen = this.gameTrackLength / Math.max(1, this.laps);
+      this.sunwardDecor = buildSunwardCircuitDecor(
+        (d) => {
+          const s = this.getTrackPosition(d, 0);
+          return { pos: s.position, tangent: s.tangent, normal: s.normal };
+        },
+        lapLen,
+        ROAD_HALF_WIDTH
+      );
+      this.scene.add(this.sunwardDecor.group);
     }
 
     // ── 9. Resize Observer ──
@@ -2852,6 +2870,15 @@ export class Racing3DRenderer {
 
   // ─── Racer Collision Impulse & Impact Effect (DeepSeek V4 Pro) ────────────
 
+  public setRearView(enabled: boolean) {
+    this.rearViewEnabled = enabled;
+  }
+
+  public checkSunwardTriggers(distance: number, lateralX: number): SunwardTriggerResult {
+    if (!this.sunwardDecor) return { hitBoostPad: false, hitEnergyRing: false };
+    return this.sunwardDecor.checkTriggers(distance, lateralX, this.elapsedTime);
+  }
+
   public triggerCollisionEffect(z: number, x: number) {
     this.cameraShake = 0.45;
     if (this.collisionShockwave) {
@@ -3904,14 +3931,14 @@ export class Racing3DRenderer {
       const lateralAlpha = 1 - Math.exp(-3.5 * dt);
       this.smoothCamLateral += (targetLateral - this.smoothCamLateral) * lateralAlpha;
 
-      // 2. Base camera offset: closely behind (-forward) and above (+surfaceUp)
-      // Bike fills 25-30% screen, providing immediate 2.3x higher optical flow
+      // 2. Base camera offset: closely behind (-forward) or Rear View (+forward)
+      const camForwardSign = this.rearViewEnabled ? 1 : -1;
       const targetCamPos = playerPos.clone()
-        .addScaledVector(forward, -CAM_DIST)
+        .addScaledVector(forward, camForwardSign * (this.rearViewEnabled ? CAM_DIST * 0.92 : CAM_DIST))
         .addScaledVector(surfaceUp, CAM_HEIGHT)
         .addScaledVector(lateralRight, this.smoothCamLateral * 0.90);
 
-      // 3. Apex look-ahead: looks further down the trail (+forward) with corner apex anticipation
+      // 3. Apex look-ahead: looks further down the trail (+forward) or backward in Rear View
       const lapLen = this.gameTrackLength / this.laps;
       const trackFrac = this.isClosedTrack
         ? (((lastPlayer?.z || 0) % lapLen) / lapLen)
@@ -3921,10 +3948,10 @@ export class Racing3DRenderer {
         Math.max(0, Math.floor(trackFrac * TRACK_SAMPLES))
       );
       const kappaLat = this.sampledCurvatures[sampleIdx] || 0;
-      const apexOffset = THREE.MathUtils.clamp(kappaLat * 16.0, -2.0, 2.0);
+      const apexOffset = this.rearViewEnabled ? 0 : THREE.MathUtils.clamp(kappaLat * 16.0, -2.0, 2.0);
 
       const targetLookAt = playerPos.clone()
-        .addScaledVector(forward, CAM_LOOKAHEAD)
+        .addScaledVector(forward, this.rearViewEnabled ? -CAM_LOOKAHEAD * 0.65 : CAM_LOOKAHEAD)
         .addScaledVector(surfaceUp, CAM_LOOK_UP)
         .addScaledVector(lateralRight, apexOffset + this.smoothCamLateral * 0.35);
 
@@ -3956,8 +3983,11 @@ export class Racing3DRenderer {
       this.camera.position.x += totalShakeX;
       this.camera.position.y += totalShakeY;
 
-      // 6. Dutch roll / horizon banking: camera tilts with bicycle bank angle
-      const targetCamRoll = (playerCyclist?.currentLean || 0) * 0.20;
+      // 6. Dutch roll / horizon banking: camera tilts with bicycle bank angle + curve banking on Sunward Circuit
+      const curveBank = this.trackId === 'endurance_route' && !this.rearViewEnabled
+        ? THREE.MathUtils.clamp(-kappaLat * 0.45 * speed01, -0.078, 0.078)
+        : 0;
+      const targetCamRoll = (playerCyclist?.currentLean || 0) * 0.20 + curveBank;
       const rollAlpha = 1 - Math.exp(-4.5 * dt);
       this.smoothCamRoll += (targetCamRoll - this.smoothCamRoll) * rollAlpha;
 
@@ -4048,6 +4078,7 @@ export class Racing3DRenderer {
     // Keep Golden-Hour Sky Dome centered on camera right before rendering
     this.skyDome?.update(this.camera.position);
     this.talesRunnerDecor?.update(this.elapsedTime);
+    this.sunwardDecor?.update(this.elapsedTime);
 
     // Render Scene
     this.renderer.render(this.scene, this.camera);
@@ -4087,6 +4118,8 @@ export class Racing3DRenderer {
     this.fairytaleRoadTex = null;
     this.talesRunnerDecor?.dispose();
     this.talesRunnerDecor = null;
+    this.sunwardDecor?.dispose();
+    this.sunwardDecor = null;
     this.terrainMaps?.dispose();
     this.terrainMaps = null;
     this.envHandle?.dispose();

@@ -258,6 +258,11 @@ export const RacingScreen: React.FC = () => {
 
   // Game flow states
   const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [isRearView, setIsRearView] = useState<boolean>(false);
+  const [sunwardRings, setSunwardRings] = useState<number>(0);
+  const [sunwardStatus, setSunwardStatus] = useState<'SURGING' | 'DRAFTING' | 'REGEN' | 'REAR VIEW' | null>(null);
+  const [minimapDots, setMinimapDots] = useState<Array<{ id: string; frac: number; color: string; isPlayer?: boolean }>>([]);
+  const surgeUntilRef = useRef<number>(0);
   const [ember, setEmber] = useState(false);
   const [loadingRider, setLoadingRider] = useState(false);
   const [riderError, setRiderError] = useState(false);
@@ -529,6 +534,14 @@ export const RacingScreen: React.FC = () => {
     setIsPaused(next);
   }, []);
 
+  const handleToggleRearView = useCallback(() => {
+    setIsRearView((prev) => {
+      const next = !prev;
+      renderer3dRef.current?.setRearView(next);
+      return next;
+    });
+  }, []);
+
   const handleRestartRace = useCallback(() => {
     const sim = simRef.current;
     sim.playerZ = 0;
@@ -650,6 +663,11 @@ export const RacingScreen: React.FC = () => {
         e.preventDefault();
         if (!e.repeat) {
           handleToggleMotor();
+        }
+      } else if ((e.code === 'KeyV' || e.code === 'KeyC') && trackId === 'endurance_route') {
+        e.preventDefault();
+        if (!e.repeat) {
+          handleToggleRearView();
         }
       }
     };
@@ -966,6 +984,50 @@ export const RacingScreen: React.FC = () => {
             playRacingTone('pickup');
             const pctText = Math.round(item.valuePct * 100);
             showPickupToast(`+${pctText}% แบตเตอรี่ (+${addedMah} mAh)`);
+          }
+        }
+
+        // 8.05 Sunward Circuit Interactive Boost Pads & Golden Energy Rings (endurance_route)
+        if (trackId === 'endurance_route' && !sim.isCountdownActive && renderer3dRef.current) {
+          const trig = renderer3dRef.current.checkSunwardTriggers(sim.playerZ, sim.playerX * 3.8);
+          if (trig.hitBoostPad) {
+            sim.playerSpeedMps = Math.min(18.5, sim.playerSpeedMps + 2.6);
+            surgeUntilRef.current = performance.now() + 2200;
+            playRacingTone('boost');
+            showPickupToast('⚡ BOOST PAD! พุ่งทะยาน!');
+          }
+          if (trig.hitEnergyRing) {
+            const addedMah = Math.round(totalCapacityMah * 0.04);
+            sim.batteryRemainingMah = Math.min(totalCapacityMah, sim.batteryRemainingMah + addedMah);
+            sim.batteryEnergyRecoveredMah += addedMah;
+            setSunwardRings((r) => r + 1);
+            surgeUntilRef.current = Math.max(surgeUntilRef.current, performance.now() + 1200);
+            playRacingTone('pickup');
+            showPickupToast(`🌟 SUN RING! +4% แบตเตอรี่ (+${addedMah} mAh)`);
+          }
+          // Update circular minimap dots & contextual status pill
+          const lapLen = lapLength;
+          const dots: Array<{ id: string; frac: number; color: string; isPlayer?: boolean }> = [
+            { id: 'player', frac: (((sim.playerZ % lapLen) + lapLen) % lapLen) / lapLen, color: '#34d399', isPlayer: true },
+            ...sim.aiRiders.map((ai) => ({
+              id: ai.id,
+              frac: (((ai.z % lapLen) + lapLen) % lapLen) / lapLen,
+              color: ai.color || '#f59e0b',
+            })),
+          ];
+          setMinimapDots(dots);
+
+          const isDrafting = sim.aiRiders.some(
+            (ai) => ai.z > sim.playerZ + 1.2 && ai.z < sim.playerZ + 10.5 && Math.abs(ai.x - sim.playerX) < 0.35
+          );
+          if (performance.now() < surgeUntilRef.current || sim.isSprinting) {
+            setSunwardStatus('SURGING');
+          } else if (sim.isBraking && sim.playerSpeedMps > 2.0) {
+            setSunwardStatus('REGEN');
+          } else if (isDrafting) {
+            setSunwardStatus('DRAFTING');
+          } else {
+            setSunwardStatus(null);
           }
         }
 
@@ -1453,6 +1515,65 @@ export const RacingScreen: React.FC = () => {
                   : 'มอเตอร์ยังปิดอยู่! กดปุ่ม [E] เพื่อเปิดพลังมอเตอร์ไฟฟ้า'}
               </span>
             </button>
+          </div>
+        )}
+
+        {/* Sunward Circuit Motorsport Minimap & Rear-View HUD (endurance_route only) */}
+        {trackId === 'endurance_route' && !raceFinished && (
+          <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
+            <div className="bg-slate-950/75 backdrop-blur-md border border-amber-400/50 rounded-2xl p-2 shadow-[0_0_20px_rgba(245,158,11,0.25)] flex flex-col items-center">
+              <svg width="76" height="76" viewBox="0 0 76 76" className="overflow-visible">
+                <circle cx="38" cy="38" r="29" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="6" />
+                <circle cx="38" cy="38" r="29" fill="none" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="4 4" />
+                {/* Start/Finish tick at top */}
+                <line x1="38" y1="5" x2="38" y2="13" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+                {minimapDots.map((dot) => {
+                  const angle = dot.frac * Math.PI * 2 - Math.PI / 2;
+                  const cx = 38 + Math.cos(angle) * 29;
+                  const cy = 38 + Math.sin(angle) * 29;
+                  return (
+                    <circle
+                      key={dot.id}
+                      cx={cx}
+                      cy={cy}
+                      r={dot.isPlayer ? 4.8 : 3.2}
+                      fill={dot.color}
+                      stroke="#ffffff"
+                      strokeWidth={dot.isPlayer ? 1.5 : 0.8}
+                    />
+                  );
+                })}
+              </svg>
+              <div className="text-[9px] font-black tracking-wider text-amber-300 mt-0.5">SUNWARD CIRCUIT</div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div className="bg-slate-950/80 border border-amber-400/50 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold text-amber-300">
+                🌟 {sunwardRings}
+              </div>
+              <button
+                onClick={handleToggleRearView}
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                  isRearView
+                    ? 'bg-amber-400 text-slate-950 border-white shadow-[0_0_12px_rgba(251,191,36,0.6)]'
+                    : 'bg-slate-950/80 text-slate-200 border-slate-600 hover:border-amber-400'
+                }`}
+              >
+                📷 {isRearView ? 'มุมมองหลัง' : 'มองหลัง [V]'}
+              </button>
+            </div>
+
+            {(isRearView || sunwardStatus) && (
+              <div className="px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-amber-500/90 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.55)]">
+                {isRearView
+                  ? '📷 REAR VIEW'
+                  : sunwardStatus === 'SURGING'
+                  ? '⚡ SURGING'
+                  : sunwardStatus === 'DRAFTING'
+                  ? '💨 DRAFTING'
+                  : '🔋 REGEN'}
+              </div>
+            )}
           </div>
         )}
 
