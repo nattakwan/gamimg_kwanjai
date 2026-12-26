@@ -21,3 +21,9 @@ description: >-
 - **Match (`0.85 ≤ V_nom / V_motor ≤ 1.10`)**: 100% safe & optimal power delivery.
 - **Undervoltage (`V_nom < 0.85 × V_motor`)**: Safe but weak (`n_0 ∝ V`, `P ∝ V^1.85`) — allowed to race so students experience low torque/speed firsthand.
 - **Overvoltage (`V_nom > 1.10 × V_motor`)**: Danger! Blocks race entry with clear Thai explanation (risk of motor coil overheating / burn-out).
+
+## 3. SVG Battery Pack Schematic Layout (`BatteryPackSvg.tsx`)
+- **Serpentine U-Turn Series Wrap (`S > 4` and `P = 1`)**:
+  - Limit horizontal cells per row to `4` so the SVG viewBox stays compact (`~680px` wide) and cells never shrink.
+  - Row 1 flows left-to-right (`#1 → #2 → #3 → #4`, `−` on left, `+` on right).
+  - A short copper **U-Turn series busbar** on the right connects Row 1's last cell (`+`) down into Row 2's first cell (`−`, horizontally flipped so Row 2 flows right-to-left `#5 → #6 → #7 → #8` with `+` exiting cleanly to the `+ V_out` terminal!).
