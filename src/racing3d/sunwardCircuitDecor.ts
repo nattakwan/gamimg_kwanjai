@@ -2,13 +2,12 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Sunward Golden-Hour Circuit 3D Decor & Interactive Track Triggers (Scene 13: endurance_route)
+ * Sunward Golden-Hour Circuit 3D Decor (Scene 13: endurance_route)
  * Inspired by "Sunward Circuit" — 60 FPS mobile-friendly with shared geometries/materials:
  * 1. Overhead Pennant Bunting (orange/white/gold triangular flags strung across the road)
  * 2. Ornate Golden Sector Arches with glowing sun emblem at 25% / 50% / 75% lap markers
  * 3. Drifting Striped Hot Air Balloons in the golden-hour sky
- * 4. Interactive Glowing Yellow Chevron Road Boost Pads
- * 5. Interactive Floating Golden Energy Rings (charge battery + surge when ridden through)
+ * (No arcade boost pads or energy rings — preserves pure battery/motor racing pedagogy.)
  */
 
 import * as THREE from 'three';
@@ -19,63 +18,10 @@ export interface SunwardTrackSample {
   normal: THREE.Vector3;
 }
 
-export interface SunwardTriggerResult {
-  hitBoostPad: boolean;
-  hitEnergyRing: boolean;
-}
-
 export interface SunwardCircuitHandle {
   group: THREE.Group;
   update: (elapsedSec: number) => void;
-  checkTriggers: (distance: number, lateralX: number, elapsedSec: number) => SunwardTriggerResult;
   dispose: () => void;
-}
-
-interface TriggerZone {
-  distance: number;
-  lateralX: number;
-  halfWidth: number;
-  halfLength: number;
-  cooldownUntil: number;
-  mesh?: THREE.Object3D;
-}
-
-function createBoostPadTexture(): THREE.CanvasTexture {
-  const w = 128;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.fillRect(0, 0, w, h);
-
-    // Side neon rails
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillRect(4, 0, 6, h);
-    ctx.fillRect(w - 10, 0, 6, h);
-
-    // 3 glowing yellow-gold forward chevrons
-    for (let i = 0; i < 3; i++) {
-      const y = 52 + i * 74;
-      ctx.strokeStyle = i === 0 ? '#FEF08A' : '#FACC15';
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(24, y + 30);
-      ctx.lineTo(w * 0.5, y - 16);
-      ctx.lineTo(w - 24, y + 30);
-      ctx.stroke();
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 function createHotAirBalloonTexture(stripeHex: string): THREE.CanvasTexture {
@@ -105,7 +51,7 @@ function createHotAirBalloonTexture(stripeHex: string): THREE.CanvasTexture {
 }
 
 /**
- * Builds the Sunward Golden-Hour Circuit scenery & interactive triggers for `endurance_route`.
+ * Builds the Sunward Golden-Hour Circuit scenery for `endurance_route`.
  */
 export function buildSunwardCircuitDecor(
   sampleAt: (distance: number) => SunwardTrackSample,
@@ -139,29 +85,6 @@ export function buildSunwardCircuitDecor(
     trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55, side: THREE.DoubleSide })),
   ];
 
-  const boostTex = createBoostPadTexture();
-  textures.push(boostTex);
-  const boostPadMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      map: boostTex,
-      transparent: true,
-      opacity: 0.92,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    })
-  );
-
-  const energyRingMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
-      metalness: 0.8,
-    })
-  );
-
   const basketMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
   const balloonColors = ['#F97316', '#38BDF8', '#EC4899'];
   const balloonMats = balloonColors.map((hex) => {
@@ -174,16 +97,11 @@ export function buildSunwardCircuitDecor(
   const poleGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.12, 6.2, 7));
   const finialGeo = trackGeo(new THREE.SphereGeometry(0.22, 8, 6));
   const pennantGeo = trackGeo(new THREE.ConeGeometry(0.32, 0.68, 3));
-  pennantGeo.rotateX(Math.PI); // point downward
+  pennantGeo.rotateX(Math.PI);
 
   const archPillarGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.55, 8.2, 10));
   const sunCoreGeo = trackGeo(new THREE.OctahedronGeometry(0.95, 1));
   const sunHaloGeo = trackGeo(new THREE.TorusGeometry(1.45, 0.14, 8, 24));
-
-  const boostPadGeo = trackGeo(new THREE.PlaneGeometry(2.4, 5.2));
-  boostPadGeo.rotateX(-Math.PI / 2);
-
-  const energyRingGeo = trackGeo(new THREE.TorusGeometry(1.35, 0.13, 10, 24));
 
   const balloonEnvGeo = trackGeo(new THREE.SphereGeometry(5.2, 14, 12));
   balloonEnvGeo.scale(1.0, 1.22, 1.0);
@@ -206,7 +124,6 @@ export function buildSunwardCircuitDecor(
       group.add(finial);
     }
 
-    // Sagging catenary cable + 11 triangular pennants
     const p0 = new THREE.Vector3(leftP.x, leftP.y + 5.9, leftP.z);
     const pMid = new THREE.Vector3(s.pos.x, s.pos.y + 5.15, s.pos.z);
     const p1 = new THREE.Vector3(rightP.x, rightP.y + 5.9, rightP.z);
@@ -254,7 +171,6 @@ export function buildSunwardCircuitDecor(
     trim.position.y = -0.18;
     group.add(trim);
 
-    // Glowing Sun Emblem at apex
     const emblem = new THREE.Group();
     emblem.position.set(s.pos.x, s.pos.y + 10.7, s.pos.z);
     emblem.lookAt(s.pos.x - s.tangent.x, s.pos.y + 10.7, s.pos.z - s.tangent.z);
@@ -287,57 +203,6 @@ export function buildSunwardCircuitDecor(
     balloons.push({ group: bGroup, baseY, phase: i * 1.1 });
   }
 
-  // ── 4. Interactive Road Boost Pads & 5. Golden Energy Rings ────────────────
-  const boostPads: TriggerZone[] = [];
-  const energyRings: TriggerZone[] = [];
-  const ringMeshes: THREE.Mesh[] = [];
-
-  const padLanes = [-1.6, 0, 1.6];
-  let padIdx = 0;
-  for (let d = 90; d < trackLength - 60; d += 140) {
-    const lane = padLanes[padIdx % padLanes.length];
-    const s = sampleAt(d);
-    const pos = s.pos.clone().addScaledVector(s.normal, lane);
-
-    const pad = new THREE.Mesh(boostPadGeo, boostPadMat);
-    pad.position.set(pos.x, pos.y + 0.045, pos.z);
-    pad.lookAt(pos.x + s.tangent.x, pos.y + 0.045, pos.z + s.tangent.z);
-    group.add(pad);
-
-    boostPads.push({
-      distance: d,
-      lateralX: lane,
-      halfWidth: 1.55,
-      halfLength: 3.0,
-      cooldownUntil: 0,
-      mesh: pad,
-    });
-    padIdx++;
-  }
-
-  let ringIdx = 0;
-  for (let d = 155; d < trackLength - 60; d += 165) {
-    const lane = padLanes[(ringIdx + 1) % padLanes.length];
-    const s = sampleAt(d);
-    const pos = s.pos.clone().addScaledVector(s.normal, lane);
-
-    const ring = new THREE.Mesh(energyRingGeo, energyRingMat);
-    ring.position.set(pos.x, pos.y + 1.65, pos.z);
-    ring.lookAt(pos.x + s.tangent.x, pos.y + 1.65, pos.z + s.tangent.z);
-    group.add(ring);
-    ringMeshes.push(ring);
-
-    energyRings.push({
-      distance: d,
-      lateralX: lane,
-      halfWidth: 1.65,
-      halfLength: 2.6,
-      cooldownUntil: 0,
-      mesh: ring,
-    });
-    ringIdx++;
-  }
-
   return {
     group,
     update(elapsedSec: number) {
@@ -349,36 +214,6 @@ export function buildSunwardCircuitDecor(
       for (let i = 0; i < sunEmblems.length; i++) {
         sunEmblems[i].rotation.z = elapsedSec * 0.55;
       }
-      for (let i = 0; i < ringMeshes.length; i++) {
-        ringMeshes[i].rotation.z = elapsedSec * 1.8 + i;
-      }
-    },
-    checkTriggers(distance: number, lateralX: number, elapsedSec: number): SunwardTriggerResult {
-      const lapDist = ((distance % trackLength) + trackLength) % trackLength;
-      let hitBoostPad = false;
-      let hitEnergyRing = false;
-
-      for (let i = 0; i < boostPads.length; i++) {
-        const z = boostPads[i];
-        if (elapsedSec < z.cooldownUntil) continue;
-        if (Math.abs(lapDist - z.distance) <= z.halfLength && Math.abs(lateralX - z.lateralX) <= z.halfWidth) {
-          z.cooldownUntil = elapsedSec + 3.0;
-          hitBoostPad = true;
-          break;
-        }
-      }
-
-      for (let i = 0; i < energyRings.length; i++) {
-        const z = energyRings[i];
-        if (elapsedSec < z.cooldownUntil) continue;
-        if (Math.abs(lapDist - z.distance) <= z.halfLength && Math.abs(lateralX - z.lateralX) <= z.halfWidth) {
-          z.cooldownUntil = elapsedSec + 4.0;
-          hitEnergyRing = true;
-          break;
-        }
-      }
-
-      return { hitBoostPad, hitEnergyRing };
     },
     dispose() {
       group.removeFromParent();

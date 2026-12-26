@@ -259,10 +259,8 @@ export const RacingScreen: React.FC = () => {
   // Game flow states
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isRearView, setIsRearView] = useState<boolean>(false);
-  const [sunwardRings, setSunwardRings] = useState<number>(0);
-  const [sunwardStatus, setSunwardStatus] = useState<'SURGING' | 'DRAFTING' | 'REGEN' | 'REAR VIEW' | null>(null);
+  const [raceStatusPill, setRaceStatusPill] = useState<'SURGING' | 'DRAFTING' | 'REGEN' | null>(null);
   const [minimapDots, setMinimapDots] = useState<Array<{ id: string; frac: number; color: string; isPlayer?: boolean }>>([]);
-  const surgeUntilRef = useRef<number>(0);
   const [ember, setEmber] = useState(false);
   const [loadingRider, setLoadingRider] = useState(false);
   const [riderError, setRiderError] = useState(false);
@@ -664,7 +662,7 @@ export const RacingScreen: React.FC = () => {
         if (!e.repeat) {
           handleToggleMotor();
         }
-      } else if ((e.code === 'KeyV' || e.code === 'KeyC') && trackId === 'endurance_route') {
+      } else if (e.code === 'KeyV' || e.code === 'KeyC') {
         e.preventDefault();
         if (!e.repeat) {
           handleToggleRearView();
@@ -987,31 +985,19 @@ export const RacingScreen: React.FC = () => {
           }
         }
 
-        // 8.05 Sunward Circuit Interactive Boost Pads & Golden Energy Rings (endurance_route)
-        if (trackId === 'endurance_route' && !sim.isCountdownActive && renderer3dRef.current) {
-          const trig = renderer3dRef.current.checkSunwardTriggers(sim.playerZ, sim.playerX * 3.8);
-          if (trig.hitBoostPad) {
-            sim.playerSpeedMps = Math.min(18.5, sim.playerSpeedMps + 2.6);
-            surgeUntilRef.current = performance.now() + 2200;
-            playRacingTone('boost');
-            showPickupToast('⚡ BOOST PAD! พุ่งทะยาน!');
-          }
-          if (trig.hitEnergyRing) {
-            const addedMah = Math.round(totalCapacityMah * 0.04);
-            sim.batteryRemainingMah = Math.min(totalCapacityMah, sim.batteryRemainingMah + addedMah);
-            sim.batteryEnergyRecoveredMah += addedMah;
-            setSunwardRings((r) => r + 1);
-            surgeUntilRef.current = Math.max(surgeUntilRef.current, performance.now() + 1200);
-            playRacingTone('pickup');
-            showPickupToast(`🌟 SUN RING! +4% แบตเตอรี่ (+${addedMah} mAh)`);
-          }
-          // Update circular minimap dots & contextual status pill
-          const lapLen = lapLength;
+        // 8.05 Universal Motorsport Minimap & Contextual Status Pill (All 4 Tracks)
+        if (!sim.isCountdownActive) {
+          const isClosedLoop = trackId === 'flat_sprint' || trackId === 'endurance_route';
+          const mapFrac = (zVal: number) =>
+            isClosedLoop
+              ? (((zVal % lapLength) + lapLength) % lapLength) / lapLength
+              : Math.max(0, Math.min(1, zVal / totalTrackLength));
+
           const dots: Array<{ id: string; frac: number; color: string; isPlayer?: boolean }> = [
-            { id: 'player', frac: (((sim.playerZ % lapLen) + lapLen) % lapLen) / lapLen, color: '#34d399', isPlayer: true },
+            { id: 'player', frac: mapFrac(sim.playerZ), color: '#34d399', isPlayer: true },
             ...sim.aiRiders.map((ai) => ({
               id: ai.id,
-              frac: (((ai.z % lapLen) + lapLen) % lapLen) / lapLen,
+              frac: mapFrac(ai.z),
               color: ai.color || '#f59e0b',
             })),
           ];
@@ -1020,14 +1006,14 @@ export const RacingScreen: React.FC = () => {
           const isDrafting = sim.aiRiders.some(
             (ai) => ai.z > sim.playerZ + 1.2 && ai.z < sim.playerZ + 10.5 && Math.abs(ai.x - sim.playerX) < 0.35
           );
-          if (performance.now() < surgeUntilRef.current || sim.isSprinting) {
-            setSunwardStatus('SURGING');
+          if (sim.isSprinting || (sim.isMotorAssistActive && sim.playerSpeedMps > 9.5)) {
+            setRaceStatusPill('SURGING');
           } else if (sim.isBraking && sim.playerSpeedMps > 2.0) {
-            setSunwardStatus('REGEN');
+            setRaceStatusPill('REGEN');
           } else if (isDrafting) {
-            setSunwardStatus('DRAFTING');
+            setRaceStatusPill('DRAFTING');
           } else {
-            setSunwardStatus(null);
+            setRaceStatusPill(null);
           }
         }
 
@@ -1518,39 +1504,79 @@ export const RacingScreen: React.FC = () => {
           </div>
         )}
 
-        {/* Sunward Circuit Motorsport Minimap & Rear-View HUD (endurance_route only) */}
-        {trackId === 'endurance_route' && !raceFinished && (
-          <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
-            <div className="bg-slate-950/75 backdrop-blur-md border border-amber-400/50 rounded-2xl p-2 shadow-[0_0_20px_rgba(245,158,11,0.25)] flex flex-col items-center">
-              <svg width="76" height="76" viewBox="0 0 76 76" className="overflow-visible">
-                <circle cx="38" cy="38" r="29" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="6" />
-                <circle cx="38" cy="38" r="29" fill="none" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="4 4" />
-                {/* Start/Finish tick at top */}
-                <line x1="38" y1="5" x2="38" y2="13" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
-                {minimapDots.map((dot) => {
-                  const angle = dot.frac * Math.PI * 2 - Math.PI / 2;
-                  const cx = 38 + Math.cos(angle) * 29;
-                  const cy = 38 + Math.sin(angle) * 29;
-                  return (
-                    <circle
-                      key={dot.id}
-                      cx={cx}
-                      cy={cy}
-                      r={dot.isPlayer ? 4.8 : 3.2}
-                      fill={dot.color}
-                      stroke="#ffffff"
-                      strokeWidth={dot.isPlayer ? 1.5 : 0.8}
-                    />
-                  );
-                })}
-              </svg>
-              <div className="text-[9px] font-black tracking-wider text-amber-300 mt-0.5">SUNWARD CIRCUIT</div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <div className="bg-slate-950/80 border border-amber-400/50 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold text-amber-300">
-                🌟 {sunwardRings}
+        {/* Universal Motorsport Minimap, Status Pill & Rear-View HUD (All 4 Tracks) */}
+        {!raceFinished && (() => {
+          const isClosedLoop = trackId === 'flat_sprint' || trackId === 'endurance_route';
+          const mapLabel =
+            trackId === 'endurance_route'
+              ? 'SUNWARD CIRCUIT'
+              : trackId === 'flat_sprint'
+              ? 'FLAT SPRINT'
+              : trackId === 'hill_climb'
+              ? 'HILL CLIMB'
+              : 'MX DOWNHILL';
+          return (
+            <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
+              <div className="bg-slate-950/75 backdrop-blur-md border border-amber-400/50 rounded-2xl p-2 shadow-[0_0_20px_rgba(245,158,11,0.22)] flex flex-col items-center">
+                <svg width="76" height="76" viewBox="0 0 76 76" className="overflow-visible">
+                  {isClosedLoop ? (
+                    <>
+                      <circle cx="38" cy="38" r="29" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="6" />
+                      <circle cx="38" cy="38" r="29" fill="none" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="4 4" />
+                      <line x1="38" y1="5" x2="38" y2="13" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+                    </>
+                  ) : (
+                    <>
+                      <circle cx="38" cy="38" r="33" fill="rgba(15,23,42,0.5)" stroke="rgba(255,255,255,0.14)" strokeWidth="1.5" />
+                      <path
+                        d="M 16 60 C 22 42, 54 36, 60 16"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.22)"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M 16 60 C 22 42, 54 36, 60 16"
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="1.8"
+                        strokeDasharray="4 3"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="16" cy="60" r="3" fill="#38bdf8" />
+                      <circle cx="60" cy="16" r="3" fill="#f43f5e" />
+                    </>
+                  )}
+                  {minimapDots.map((dot) => {
+                    let cx: number;
+                    let cy: number;
+                    if (isClosedLoop) {
+                      const angle = dot.frac * Math.PI * 2 - Math.PI / 2;
+                      cx = 38 + Math.cos(angle) * 29;
+                      cy = 38 + Math.sin(angle) * 29;
+                    } else {
+                      // Cubic Bezier evaluation matching M 16 60 C 22 42, 54 36, 60 16
+                      const t = dot.frac;
+                      const u = 1 - t;
+                      cx = u * u * u * 16 + 3 * u * u * t * 22 + 3 * u * t * t * 54 + t * t * t * 60;
+                      cy = u * u * u * 60 + 3 * u * u * t * 42 + 3 * u * t * t * 36 + t * t * t * 16;
+                    }
+                    return (
+                      <circle
+                        key={dot.id}
+                        cx={cx}
+                        cy={cy}
+                        r={dot.isPlayer ? 4.8 : 3.2}
+                        fill={dot.color}
+                        stroke="#ffffff"
+                        strokeWidth={dot.isPlayer ? 1.5 : 0.8}
+                      />
+                    );
+                  })}
+                </svg>
+                <div className="text-[9px] font-black tracking-wider text-amber-300 mt-0.5">{mapLabel}</div>
               </div>
+
               <button
                 onClick={handleToggleRearView}
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
@@ -1561,21 +1587,21 @@ export const RacingScreen: React.FC = () => {
               >
                 📷 {isRearView ? 'มุมมองหลัง' : 'มองหลัง [V]'}
               </button>
-            </div>
 
-            {(isRearView || sunwardStatus) && (
-              <div className="px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-amber-500/90 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.55)]">
-                {isRearView
-                  ? '📷 REAR VIEW'
-                  : sunwardStatus === 'SURGING'
-                  ? '⚡ SURGING'
-                  : sunwardStatus === 'DRAFTING'
-                  ? '💨 DRAFTING'
-                  : '🔋 REGEN'}
-              </div>
-            )}
-          </div>
-        )}
+              {(isRearView || raceStatusPill) && (
+                <div className="px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-amber-500/90 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.55)]">
+                  {isRearView
+                    ? '📷 REAR VIEW'
+                    : raceStatusPill === 'SURGING'
+                    ? '⚡ SURGING'
+                    : raceStatusPill === 'DRAFTING'
+                    ? '💨 DRAFTING'
+                    : '🔋 REGEN'}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Floating Battery Pickup Toast */}
         {pickupToast && (

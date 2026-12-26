@@ -43,7 +43,6 @@ import {
 import {
   buildSunwardCircuitDecor,
   SunwardCircuitHandle,
-  SunwardTriggerResult,
 } from './sunwardCircuitDecor';
 import {
   createAnimeToonGradientMap,
@@ -2874,11 +2873,6 @@ export class Racing3DRenderer {
     this.rearViewEnabled = enabled;
   }
 
-  public checkSunwardTriggers(distance: number, lateralX: number): SunwardTriggerResult {
-    if (!this.sunwardDecor) return { hitBoostPad: false, hitEnergyRing: false };
-    return this.sunwardDecor.checkTriggers(distance, lateralX, this.elapsedTime);
-  }
-
   public triggerCollisionEffect(z: number, x: number) {
     this.cameraShake = 0.45;
     if (this.collisionShockwave) {
@@ -3983,8 +3977,8 @@ export class Racing3DRenderer {
       this.camera.position.x += totalShakeX;
       this.camera.position.y += totalShakeY;
 
-      // 6. Dutch roll / horizon banking: camera tilts with bicycle bank angle + curve banking on Sunward Circuit
-      const curveBank = this.trackId === 'endurance_route' && !this.rearViewEnabled
+      // 6. Dutch roll / horizon banking: camera tilts with bicycle bank angle + curve banking on all tracks
+      const curveBank = !this.rearViewEnabled
         ? THREE.MathUtils.clamp(-kappaLat * 0.45 * speed01, -0.078, 0.078)
         : 0;
       const targetCamRoll = (playerCyclist?.currentLean || 0) * 0.20 + curveBank;
