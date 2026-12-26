@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { BIKE_MODELS } from '../../types/game';
 import React, { useState, useEffect } from 'react';
 import {
   Flag,
@@ -378,7 +379,7 @@ export const RacePrepScreen: React.FC = () => {
                     </h4>
                   </div>
                   <div className="text-[11px] font-mono text-emerald-700 mt-0.5 font-bold">
-                    {state.bikeSetup?.modelId === 'city' ? 'TIER City' : state.bikeSetup?.modelId === 'ridge' ? 'RIDGE MTB' : state.bikeSetup?.modelId === 'lumen' ? 'LUMEN Neon' : 'Porter'} · {state.batteryPack.name || `แบตเตอรี่ 2S2P (${packV.toFixed(1)}V ${packMah}mAh)`}
+                    {BIKE_MODELS[state.bikeSetup?.modelId ?? state.bike?.modelId ?? 'lumen']} · {state.batteryPack.name || `แบตเตอรี่ 2S2P (${packV.toFixed(1)}V ${packMah}mAh)`}
                   </div>
                   <span className="text-[10px] text-slate-500 block">
                     ความเร็วสูงสุด: {bikeTopSpeed} กม./ชม. | มอเตอร์ {motorName}

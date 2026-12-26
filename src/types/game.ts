@@ -270,8 +270,17 @@ export const MOTOR_CATALOG: Record<string, MotorSpec> = {
   },
 };
 
+export const BIKE_MODELS = {
+  lumen: 'LUMEN Neon',
+  ridge: 'RIDGE MTB',
+  city: 'TIER City',
+  momas: 'MOMAS',
+} as const;
+
+export type BikeModelId = keyof typeof BIKE_MODELS;
+
 export interface BikeSetup {
-  modelId?: 'porter' | 'lumen' | 'ridge' | 'city';
+  modelId?: BikeModelId;
   frameId?: string;
   frameName?: string;
   weightKg?: number;

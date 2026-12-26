@@ -5,6 +5,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
+  BIKE_MODELS,
   GameState,
   SceneId,
   CharacterState,
@@ -153,6 +154,7 @@ const INITIAL_BATTERY_PACK: BatteryPackSetup = {
 };
 
 const INITIAL_BIKE: BikeSetup = {
+  modelId: 'lumen',
   frameId: 'cadet_light',
   frameName: 'Cadet Striker Light',
   weightKg: 12.5,
@@ -215,6 +217,10 @@ export const GameStateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        const savedId = parsed.bikeSetup?.modelId ?? parsed.bike?.modelId;
+        const modelId = Object.prototype.hasOwnProperty.call(BIKE_MODELS, savedId) ? savedId : 'lumen';
+        parsed.bike = { ...INITIAL_BIKE, ...parsed.bike, modelId };
+        parsed.bikeSetup = { ...parsed.bike, ...parsed.bikeSetup, modelId };
         return {
           ...INITIAL_STATE,
           ...parsed,

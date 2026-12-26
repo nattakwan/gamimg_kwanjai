@@ -4,7 +4,7 @@
  *
  * Bike3DViewer — Interactive 3D Bicycle Viewer for Garage (Scene 11).
  * Supports:
- * 1. Loading custom GLTF/GLB models exported from Blender (e.g., /assets/models/porter_ebike_concept__lumelectrics.glb).
+ * 1. Loading custom GLTF/GLB models exported from Blender (e.g., /models/lumen.glb).
  * 2. Automatic centering, bounding box normalisation, and exact tire-to-floor contact alignment.
  * 3. Graceful procedural fallback 3D e-bike with frame color, battery pack, and motor when GLB is not yet placed.
  * 4. 360° touch/mouse drag rotation and smooth cinematic turntable animation.
@@ -21,7 +21,7 @@ import {
 } from '../../racing3d/graphicsEnhancements';
 
 interface Bike3DViewerProps {
-  modelId?: 'porter' | 'lumen' | 'ridge' | 'city';
+  modelId?: import('../../types/game').BikeModelId;
   frameColor: string;
   motorVoltage: number;
   batteryPackName?: string;
@@ -29,7 +29,7 @@ interface Bike3DViewerProps {
 }
 
 export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
-  modelId = 'porter',
+  modelId = 'lumen',
   frameColor,
   motorVoltage,
   batteryPackName = '4S 2P (12V 4,000mAh)',
@@ -66,7 +66,6 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
     camera.position.set(0, 0.46, 2.35);
     camera.lookAt(0, 0.06, 0);
     function fitRiggedBikeView() {
-      if (modelId === 'porter') return;
       // Fit the full wheelbase at the widest turntable angle.
       const distance = Math.max(2.65, 3.68 / camera.aspect);
       camera.position.set(0, .21 + distance * .16, distance);
@@ -330,12 +329,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
     // 6. Try to load custom Blender/glTF GLB model first
     const gltfLoader = new GLTFLoader();
     let closed = false;
-    const candidatePaths = modelId !== 'porter' ? ['/models/' + modelId + '.glb'] : [
-      '/assets/models/porter_ebike_concept__lumelectrics.glb',
-      '/assets/models/ebike.glb',
-      '/assets/models/E_BYCLYCE.glb',
-      '/assets/models/bike.glb',
-    ];
+    const candidatePaths = ['/models/' + modelId + '.glb'];
 
     let isLoaded = false;
 
@@ -361,7 +355,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
           const model = gltf.scene;
 
           // 1. Initial bounding box
-          if (modelId !== 'porter') model.rotation.y = Math.PI / 2;
+          model.rotation.y = Math.PI / 2;
           const initialBox = new THREE.Box3().setFromObject(model);
           const initialSize = initialBox.getSize(new THREE.Vector3());
           const maxDim = Math.max(initialSize.x, initialSize.y, initialSize.z);
@@ -409,7 +403,7 @@ export const Bike3DViewer: React.FC<Bike3DViewerProps> = ({
           rootGroup.add(model);
           setIsCustomModelLoaded(true);
           isCustomModelRef.current = true;
-          setModelFileName(path.split('/').pop() || 'ebike.glb');
+          setModelFileName(path.split('/').pop() || 'lumen.glb');
         },
         undefined,
         () => {

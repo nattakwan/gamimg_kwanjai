@@ -1600,7 +1600,6 @@ export class Racing3DRenderer {
   // Time & animations
   private elapsedTime = 0;
   private resizeObserver: ResizeObserver;
-  private customBikeModel: THREE.Group | null = null;
   private currentWidth = 0;
   private currentHeight = 0;
 
@@ -1648,7 +1647,7 @@ export class Racing3DRenderer {
     trackId: string,
     gameTrackLength: number,
     laps: number = 1,
-    private playerBike: 'porter' | 'lumen' | 'ridge' | 'city' = 'porter'
+    private playerBike: import('../types/game').BikeModelId = 'lumen'
   ) {
     this.container = container;
     this.gameTrackLength = gameTrackLength;
@@ -1656,8 +1655,6 @@ export class Racing3DRenderer {
     this.laps = laps;
     this.isClosedTrack = trackId !== 'hill_climb' && trackId !== 'offroad_downhill';
 
-    // Try loading custom Blender GLB model for player bike
-    this.loadCustomBikeModel();
 
     // ── 1. Scene & Track-Biome Realistic Natural Atmosphere ──
     this.scene = new THREE.Scene();
@@ -3490,102 +3487,6 @@ export class Racing3DRenderer {
     this.envGroup.add(blimpGroup);
   }
 
-  // ─── Custom Blender/glTF GLB Bike Loader ─────────────────────────────────────────
-
-  private loadCustomBikeModel() {
-    const loader = new GLTFLoader();
-    const candidatePaths = [
-      '/assets/models/porter_ebike_concept__lumelectrics.glb',
-      '/assets/models/ebike.glb',
-      '/assets/models/E_BYCLYCE.glb',
-      '/assets/models/bike.glb',
-    ];
-
-    const tryLoad = (idx: number) => {
-      if (idx >= candidatePaths.length) return;
-      loader.load(
-        candidatePaths[idx],
-        (gltf) => {
-          const model = gltf.scene;
-          const box = new THREE.Box3().setFromObject(model);
-          const size = box.getSize(new THREE.Vector3());
-
-          // Realistic Scale: Total length 1.82m matching 26" fat tire e-bike wheelbase
-          const targetLength = 1.82;
-          const scale = targetLength / Math.max(size.x, 0.001);
-          model.scale.setScalar(scale);
-
-          // If modeled lengthways along X, align with forward +Z race track tangent vector
-          if (size.x > size.z) {
-            model.rotation.y = -Math.PI / 2;
-          }
-          model.updateMatrixWorld(true);
-
-          const recomputedBox = new THREE.Box3().setFromObject(model);
-          const center = recomputedBox.getCenter(new THREE.Vector3());
-
-          // Center X and Z (offset Z slightly so bottom bracket aligns with cyclist crank)
-          model.position.x = -center.x;
-          model.position.z = -center.z + 0.04;
-
-          // LAW OF NATURE: Lowest contact point of tires touches road surface at Y = 0 exactly!
-          model.position.y = -recomputedBox.min.y;
-
-          model.traverse((child) => {
-            if ((child as THREE.Mesh).isMesh) {
-              const mesh = child as THREE.Mesh;
-              mesh.castShadow = true;
-              mesh.receiveShadow = true;
-            }
-          });
-
-          this.customBikeModel = model;
-
-          // Equip realistic custom e-bike on ALL racers across all race tracks
-          this.cyclists.forEach((cyclist, id) => {
-            if (id !== 'player' || this.playerBike === 'porter') this.equipCustomBike(cyclist, id === 'player');
-          });
-        },
-        undefined,
-        () => tryLoad(idx + 1)
-      );
-    };
-
-    tryLoad(0);
-  }
-
-  // ─── Cyclist Custom Bike Equipping (Player & Competitors) ─────────────────
-
-  private equipCustomBike(cyclist: CyclistParts, isPlayer: boolean, bikeColor?: string) {
-    if (!this.customBikeModel) return;
-
-    // Clear procedural frame tubes and replace with high-fidelity GLB e-bike model
-    cyclist.frame.clear();
-    const bikeClone = this.customBikeModel.clone();
-
-    // Hide procedural duplicate wheels since GLB contains full detailed wheels & disc brakes
-    cyclist.frontWheel.visible = false;
-    cyclist.rearWheel.visible = false;
-
-    // Tint frame details for AI competitors so each team has distinct racing livery
-    if (!isPlayer && bikeColor) {
-      bikeClone.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const mesh = child as THREE.Mesh;
-          if (mesh.material && (mesh.name.includes('frame') || mesh.name.includes('det'))) {
-            const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone();
-            if ('color' in mat) {
-              (mat as THREE.MeshStandardMaterial).color.set(bikeColor);
-              mesh.material = mat;
-            }
-          }
-        }
-      });
-    }
-
-    cyclist.frame.add(bikeClone);
-  }
-
   // ─── Cyclist Management ───────────────────────────────────────────────────
 
   addRacer(
@@ -3601,17 +3502,13 @@ export class Racing3DRenderer {
     const cyclist = createCyclist(name, jerseyColor, bikeColor, isPlayer, this.glowTex, this.tireTreadTex, this.toonGradientMap, character);
 
     // If custom 3D model is loaded, equip on every racer entering the track
-    if (isPlayer && this.playerBike !== 'porter') {
+    if (isPlayer) {
       new GLTFLoader().loadAsync('/models/' + this.playerBike + '.glb').then(({scene}) => {
         if (this.cyclists.get(id) === cyclist) cyclist.fitRiggedBike(scene);
       }).catch(error => {
         if (this.cyclists.get(id) !== cyclist) return;
         console.warn('Selected bicycle unavailable', error);
-        this.playerBike = 'porter';
-        if (this.customBikeModel) this.equipCustomBike(cyclist, true, bikeColor);
       });
-    } else if (this.customBikeModel) {
-      this.equipCustomBike(cyclist, isPlayer, bikeColor);
     }
 
     this.scene.add(cyclist.group);
